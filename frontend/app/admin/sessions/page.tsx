@@ -20,6 +20,11 @@ interface ActiveSession {
   seconds_remaining: number;
   ip_address: string;
   last_heartbeat_at: string;
+  violation_count?: number;
+  max_violations?: number;
+  is_flagged?: boolean;
+  flag_reason?: string;
+  status?: string;
 }
 
 export default function AdminLiveSessionsPage() {
@@ -207,6 +212,12 @@ export default function AdminLiveSessionsPage() {
             Active Candidates:{" "}
             <span className="font-bold text-emerald-400">{sessions.length}</span>
           </span>
+          <span>
+            Flagged for Review:{" "}
+            <span className="font-bold text-red-400">
+              {sessions.filter((s) => s.is_flagged).length}
+            </span>
+          </span>
           {examIdFilter && (
             <Link
               href="/admin/sessions"
@@ -240,6 +251,7 @@ export default function AdminLiveSessionsPage() {
               <tr>
                 <th className="px-5 py-3.5 font-medium">Candidate</th>
                 <th className="px-5 py-3.5 font-medium">Exam Paper</th>
+                <th className="px-5 py-3.5 font-medium">Violations</th>
                 <th className="px-5 py-3.5 font-medium">Time Left</th>
                 <th className="px-5 py-3.5 font-medium">Status & Heartbeat</th>
                 <th className="px-5 py-3.5 font-medium">IP Address</th>
@@ -269,6 +281,29 @@ export default function AdminLiveSessionsPage() {
 
                     <td className="px-5 py-3.5">
                       <span className="font-medium text-slate-300">{session.exam_title}</span>
+                    </td>
+
+                    <td className="px-5 py-3.5">
+                      <div className="flex flex-col gap-1">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[11px] font-bold font-mono border ${
+                              (session.violation_count || 0) === 0
+                                ? "bg-emerald-950/40 border-emerald-800/40 text-emerald-400"
+                                : (session.violation_count || 0) >= (session.max_violations || 5)
+                                ? "bg-red-950/60 border-red-800 text-red-400 animate-pulse"
+                                : "bg-amber-950/40 border-amber-800/40 text-amber-400"
+                            }`}
+                          >
+                            {session.violation_count || 0} / {session.max_violations || 5} Strikes
+                          </span>
+                        </div>
+                        {session.is_flagged && (
+                          <span className="inline-flex items-center gap-1 text-[10px] text-red-400 font-semibold bg-red-950/40 px-1.5 py-0.5 rounded border border-red-800/50">
+                            <AlertTriangle className="w-2.5 h-2.5 shrink-0" /> FLAGGED: {session.flag_reason || "Violation limit"}
+                          </span>
+                        )}
+                      </div>
                     </td>
 
                     <td className="px-5 py-3.5">

@@ -12,6 +12,7 @@ class ExamSessionSerializer(serializers.ModelSerializer):
     student_name = serializers.CharField(source="enrollment.student.full_name", read_only=True)
     exam_title = serializers.CharField(source="enrollment.exam.title", read_only=True)
     exam_id = serializers.IntegerField(source="enrollment.exam_id", read_only=True)
+    max_violations = serializers.IntegerField(source="enrollment.exam.max_violations", read_only=True)
 
     class Meta:
         model = ExamSession
@@ -20,6 +21,7 @@ class ExamSessionSerializer(serializers.ModelSerializer):
             "started_at", "expires_at", "seconds_remaining",
             "ip_address", "current_question_order",
             "student_email", "student_name", "exam_title", "exam_id",
+            "violation_count", "max_violations", "is_flagged", "flag_reason",
         )
         read_only_fields = fields
 

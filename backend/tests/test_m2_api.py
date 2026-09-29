@@ -352,3 +352,62 @@ class SecurityEventAPITests(TestCase):
     def test_student_cannot_list_admin_events(self):
         resp = self.client.get("/api/v1/security/events/admin/")
         self.assertEqual(resp.status_code, 403)
+
+    def test_violation_count_and_metadata(self):
+        resp = self.client.post("/api/v1/security/events/", {
+            "event_type": "tab_switch",
+            "payload": {"reason": "switched tabs"},
+        }, format="json")
+        self.assertEqual(resp.status_code, 201)
+        self.assertEqual(resp.data["violation_count"], 1)
+        self.assertEqual(resp.data["max_violations"], 5)
+        self.assertFalse(resp.data["max_violations_reached"])
+
+        event = SecurityEvent.objects.filter(event_type="tab_switch").last()
+        self.assertIsNotNone(event)
+        self.assertEqual(event.student, self.student)
+        self.assertEqual(event.exam, self.exam)
+        self.assertEqual(event.violation_count, 1)
+
+    def test_max_violations_flag_and_auto_submit(self):
+        import time
+        self.exam.max_violations = 2
+        self.exam.save()
+
+        # First strike
+        resp1 = self.client.post("/api/v1/security/events/", {
+            "event_type": "tab_switch",
+            "payload": {},
+        }, format="json")
+        self.assertEqual(resp1.status_code, 201)
+        self.assertEqual(resp1.data["violation_count"], 1)
+        self.assertFalse(resp1.data["max_violations_reached"])
+
+        # Wait out debounce window
+        time.sleep(1.3)
+
+        # Second strike -> reaches threshold (2)
+        resp2 = self.client.post("/api/v1/security/events/", {
+            "event_type": "fullscreen_exit",
+            "payload": {},
+        }, format="json")
+        self.assertEqual(resp2.status_code, 200)
+        self.assertEqual(resp2.data["violation_count"], 2)
+        self.assertTrue(resp2.data["max_violations_reached"])
+
+        # Verify session is flagged and submitted
+        session = ExamSession.objects.get(enrollment=self.enrollment)
+        self.assertTrue(session.is_flagged)
+        self.assertEqual(session.status, ExamSession.Status.TERMINATED)
+        self.assertEqual(session.enrollment.status, self.enrollment.Status.COMPLETED)
+        self.assertIn("Exceeded maximum allowed security violations", session.flag_reason)
+
+        # Verify flagged session is rejected from running code
+        run_resp = self.client.post("/api/v1/submissions/run/", {
+            "question_id": 1,
+            "language": "python3",
+            "code": "print('test')",
+        }, format="json")
+        self.assertEqual(run_resp.status_code, 403)
+        self.assertIn("terminated and flagged", run_resp.data["errors"]["detail"])
+

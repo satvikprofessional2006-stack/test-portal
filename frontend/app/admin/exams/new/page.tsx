@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { examsApi } from "@/lib/api";
 import toast from "react-hot-toast";
-import { ArrowLeft, BookOpen, Clock, Calendar, Check, Save } from "lucide-react";
+import { ArrowLeft, BookOpen, Clock, Calendar, Check, Save, ShieldAlert } from "lucide-react";
 
 const AVAILABLE_LANGUAGES = [
   { id: "python", label: "Python 3" },
@@ -36,6 +36,7 @@ export default function NewExamPage() {
     "cpp",
   ]);
   const [passingScore, setPassingScore] = useState(40);
+  const [maxViolations, setMaxViolations] = useState(5);
   const [isPublished, setIsPublished] = useState(false);
 
   const toggleLanguage = (langId: string) => {
@@ -88,6 +89,7 @@ export default function NewExamPage() {
         duration_seconds: durationSeconds,
         allowed_languages: allowedLanguages,
         passing_score: passingScore,
+        max_violations: maxViolations,
         is_published: isPublished,
       };
 
@@ -243,6 +245,30 @@ export default function NewExamPage() {
               />
               <p className="text-[11px] text-slate-500 mt-1">Benchmark percentage required to pass</p>
             </div>
+          </div>
+        </div>
+
+        {/* Anti-Cheating & Exam Security */}
+        <div className="glass rounded-2xl p-6 border border-[#1e2d47] space-y-4">
+          <h2 className="text-sm font-semibold text-slate-200 border-b border-[#1e2d47] pb-3 flex items-center gap-2">
+            <ShieldAlert className="w-4 h-4 text-amber-400" /> Anti-Cheating & Security Controls
+          </h2>
+          <div>
+            <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              Maximum Allowed Violations (Strikes) <span className="text-red-400">*</span>
+            </label>
+            <input
+              type="number"
+              min={1}
+              max={20}
+              required
+              value={maxViolations}
+              onChange={(e) => setMaxViolations(parseInt(e.target.value) || 5)}
+              className="w-full max-w-xs px-3.5 py-2.5 bg-[#0c1322] border border-[#1e2d47] rounded-xl text-sm text-slate-200 focus:outline-none focus:border-blue-500/50"
+            />
+            <p className="text-[11px] text-slate-500 mt-1">
+              Candidate attempts are automatically submitted and flagged for faculty review if strikes reach this limit (triggered by tab switching, window blur, or exiting fullscreen).
+            </p>
           </div>
         </div>
 

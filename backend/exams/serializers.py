@@ -113,7 +113,7 @@ class ExamListStudentSerializer(serializers.ModelSerializer):
         fields = (
             "id", "title", "description",
             "scheduled_start", "scheduled_end", "duration_seconds",
-            "allowed_languages", "is_published",
+            "allowed_languages", "max_violations", "is_published",
             "enrollment_status", "question_count",
         )
 
@@ -145,7 +145,7 @@ class ExamDetailStudentSerializer(serializers.ModelSerializer):
         fields = (
             "id", "title", "instructions",
             "scheduled_start", "scheduled_end", "duration_seconds",
-            "allowed_languages", "questions", "enrollment_status",
+            "allowed_languages", "max_violations", "questions", "enrollment_status",
         )
 
     def get_enrollment_status(self, obj):
@@ -172,7 +172,7 @@ class ExamAdminSerializer(serializers.ModelSerializer):
             "id", "title", "description", "instructions",
             "scheduled_start", "scheduled_end", "duration_seconds",
             "allowed_languages", "allowed_ip_ranges", "passing_score",
-            "is_published", "is_archived",
+            "max_violations", "is_published", "is_archived",
             "created_by", "created_by_name", "created_at", "updated_at",
             "questions", "enrollment_count",
         )
@@ -194,7 +194,7 @@ class ExamCreateUpdateSerializer(serializers.ModelSerializer):
             "id", "title", "description", "instructions",
             "scheduled_start", "scheduled_end", "duration_seconds",
             "allowed_languages", "allowed_ip_ranges", "passing_score",
-            "is_published", "is_archived",
+            "max_violations", "is_published", "is_archived",
         )
 
     def validate(self, data):

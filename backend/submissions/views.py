@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.permissions import IsAdmin, IsStudent
+from sessions.models import ExamSession
 from sessions.views import get_active_session
 from execution.models import ExecutionJob
 from .models import Submission, SubmissionVerdict, RunRequest
@@ -33,6 +34,15 @@ class RunCodeView(APIView):
     def post(self, request):
         session = get_active_session(request.user)
         if not session:
+            flagged = ExamSession.objects.filter(
+                enrollment__student=request.user,
+                is_flagged=True,
+            ).order_by("-id").first()
+            if flagged:
+                return Response(
+                    {"success": False, "errors": {"detail": "Exam attempt has been terminated and flagged for proctor review."}},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
             return Response(
                 {"success": False, "errors": {"detail": "No active exam session."}},
                 status=status.HTTP_403_FORBIDDEN,
@@ -41,6 +51,11 @@ class RunCodeView(APIView):
             session.time_out()
             return Response(
                 {"success": False, "errors": {"detail": "Exam session expired."}},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if getattr(session, "is_flagged", False) or session.status != ExamSession.Status.ACTIVE:
+            return Response(
+                {"success": False, "errors": {"detail": "Exam attempt has been terminated and flagged for proctor review."}},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
@@ -122,6 +137,15 @@ class SubmitCodeView(APIView):
     def post(self, request):
         session = get_active_session(request.user)
         if not session:
+            flagged = ExamSession.objects.filter(
+                enrollment__student=request.user,
+                is_flagged=True,
+            ).order_by("-id").first()
+            if flagged:
+                return Response(
+                    {"success": False, "errors": {"detail": "Exam attempt has been terminated and flagged for proctor review."}},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
             return Response(
                 {"success": False, "errors": {"detail": "No active exam session."}},
                 status=status.HTTP_403_FORBIDDEN,
@@ -130,6 +154,11 @@ class SubmitCodeView(APIView):
             session.time_out()
             return Response(
                 {"success": False, "errors": {"detail": "Exam session expired."}},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if getattr(session, "is_flagged", False) or session.status != ExamSession.Status.ACTIVE:
+            return Response(
+                {"success": False, "errors": {"detail": "Exam attempt has been terminated and flagged for proctor review."}},
                 status=status.HTTP_403_FORBIDDEN,
             )
         # Double-check exam window (server-authoritative)

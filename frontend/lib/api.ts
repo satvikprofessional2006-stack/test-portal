@@ -124,7 +124,7 @@ export const submissionsApi = {
 export const securityApi = {
   logEvent: (event_type: string, payload?: object) =>
     api.post("/security/events/", { event_type, payload: payload || {} }),
-  adminEvents: (params?: { exam_id?: number; session_id?: number; severity?: string }) =>
+  adminEvents: (params?: { exam_id?: number; session_id?: number; student_id?: number; severity?: string; event_type?: string }) =>
     api.get("/security/events/admin/", { params }),
 };
 

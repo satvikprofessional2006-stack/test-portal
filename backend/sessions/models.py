@@ -63,6 +63,11 @@ class ExamSession(models.Model):
     # Last question the student was viewing
     current_question_order = models.PositiveSmallIntegerField(default=1)
 
+    # Security & Anti-cheat tracking
+    violation_count = models.PositiveSmallIntegerField(default=0)
+    is_flagged = models.BooleanField(default=False, db_index=True)
+    flag_reason = models.TextField(blank=True)
+
     class Meta:
         db_table = "sessions_examsession"
         indexes = [
@@ -102,6 +107,19 @@ class ExamSession(models.Model):
         self.completed_at = timezone.now()
         self.save(update_fields=["status", "completed_at"])
         logger.info("Session %d timed out", self.pk)
+
+    def flag_and_submit(self, reason="Exceeded maximum allowed security violations"):
+        """Automatically submit and flag the exam attempt for administrator review."""
+        self.status = self.Status.TERMINATED
+        self.completed_at = timezone.now()
+        self.is_flagged = True
+        self.flag_reason = reason
+        self.save(update_fields=["status", "completed_at", "is_flagged", "flag_reason"])
+
+        self.enrollment.status = self.enrollment.Status.COMPLETED
+        self.enrollment.completed_at = timezone.now()
+        self.enrollment.save(update_fields=["status", "completed_at"])
+        logger.warning("Session %d FLAGGED and auto-submitted: %s", self.pk, reason)
 
 
 class CodeDraft(models.Model):

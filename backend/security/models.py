@@ -20,17 +20,22 @@ class SecurityEventType(models.TextChoices):
     # Focus / visibility events (detected client-side)
     TAB_SWITCH = "tab_switch", "Tab Switch — student switched browser tab"
     WINDOW_BLUR = "window_blur", "Window Blur — browser window lost focus"
+    WINDOW_FOCUS = "window_focus", "Window Focus — browser window regained focus"
     FULLSCREEN_EXIT = "fullscreen_exit", "Fullscreen Exit"
     FULLSCREEN_ENTER = "fullscreen_enter", "Fullscreen Entered"
 
-    # Copy/paste events
+    # Copy/paste & interaction events
     COPY_DETECTED = "copy_detected", "Copy Detected in exam window"
     PASTE_DETECTED = "paste_detected", "Paste Detected in editor"
     CUT_DETECTED = "cut_detected", "Cut Detected in exam window"
+    CONTEXT_MENU = "context_menu", "Context Menu (Right Click) Attempted"
 
     # Keyboard shortcuts
     DEVTOOLS_SHORTCUT = "devtools_shortcut", "DevTools shortcut pressed"
     SCREENSHOT_SHORTCUT = "screenshot_shortcut", "Screenshot shortcut pressed"
+
+    # Enforcement & Violation milestones
+    MAX_VIOLATIONS_REACHED = "max_violations_reached", "Maximum allowed violations reached — exam auto-submitted"
 
     # Session anomalies (detected server-side)
     MULTIPLE_SESSION_ATTEMPT = "multiple_session_attempt", "Attempt to open duplicate session"
@@ -60,13 +65,16 @@ class SecurityEventSeverity(models.TextChoices):
 EVENT_SEVERITY_MAP = {
     SecurityEventType.TAB_SWITCH: SecurityEventSeverity.MEDIUM,
     SecurityEventType.WINDOW_BLUR: SecurityEventSeverity.LOW,
+    SecurityEventType.WINDOW_FOCUS: SecurityEventSeverity.INFO,
     SecurityEventType.FULLSCREEN_EXIT: SecurityEventSeverity.MEDIUM,
     SecurityEventType.FULLSCREEN_ENTER: SecurityEventSeverity.INFO,
     SecurityEventType.COPY_DETECTED: SecurityEventSeverity.MEDIUM,
     SecurityEventType.PASTE_DETECTED: SecurityEventSeverity.HIGH,
     SecurityEventType.CUT_DETECTED: SecurityEventSeverity.MEDIUM,
+    SecurityEventType.CONTEXT_MENU: SecurityEventSeverity.LOW,
     SecurityEventType.DEVTOOLS_SHORTCUT: SecurityEventSeverity.HIGH,
     SecurityEventType.SCREENSHOT_SHORTCUT: SecurityEventSeverity.MEDIUM,
+    SecurityEventType.MAX_VIOLATIONS_REACHED: SecurityEventSeverity.CRITICAL,
     SecurityEventType.MULTIPLE_SESSION_ATTEMPT: SecurityEventSeverity.HIGH,
     SecurityEventType.IP_CHANGE: SecurityEventSeverity.HIGH,
     SecurityEventType.SUSPICIOUS_USER_AGENT: SecurityEventSeverity.HIGH,
@@ -92,12 +100,32 @@ class SecurityEvent(models.Model):
         on_delete=models.PROTECT,  # Never cascade-delete audit events
         related_name="security_events",
     )
+    student = models.ForeignKey(
+        "accounts.User",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="security_events",
+        db_index=True,
+    )
+    exam = models.ForeignKey(
+        "exams.Exam",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="security_events",
+        db_index=True,
+    )
+
     event_type = models.CharField(
         max_length=50, choices=SecurityEventType.choices, db_index=True,
     )
     severity = models.CharField(
         max_length=10, choices=SecurityEventSeverity.choices, db_index=True,
     )
+
+    # Cumulative violation count for the session at the time this event occurred
+    violation_count = models.PositiveIntegerField(default=1, db_index=True)
 
     # Arbitrary structured data (screenshot URL, element info, previous IP, etc.)
     payload = models.JSONField(default=dict)
@@ -118,6 +146,7 @@ class SecurityEvent(models.Model):
         ordering = ["-timestamp"]
         indexes = [
             models.Index(fields=["session", "event_type"]),
+            models.Index(fields=["student", "exam"]),
             models.Index(fields=["session", "severity"]),
             models.Index(fields=["event_type", "severity", "-timestamp"]),
         ]
@@ -125,26 +154,39 @@ class SecurityEvent(models.Model):
         default_permissions = ("add", "view")  # no change/delete permission
 
     def __str__(self):
-        return f"SecurityEvent({self.event_type}, {self.severity}, {self.timestamp:%Y-%m-%d %H:%M})"
+        return f"SecurityEvent({self.event_type}, {self.severity}, #{self.violation_count}, {self.timestamp:%Y-%m-%d %H:%M})"
 
     @classmethod
-    def log(cls, session, event_type, payload=None, ip_address=None, source="client", severity=None):
+    def log(cls, session, event_type, payload=None, ip_address=None, source="client", severity=None, violation_count=None):
         """
         Convenience factory method for creating security events.
         Falls back to the severity map if not explicitly provided.
+        Automatically links student and exam from session enrollment.
         """
         if severity is None:
             severity = EVENT_SEVERITY_MAP.get(event_type, SecurityEventSeverity.INFO)
+        if violation_count is None:
+            violation_count = getattr(session, "violation_count", 1)
+
+        student = None
+        exam = None
+        if hasattr(session, "enrollment"):
+            student = getattr(session.enrollment, "student", None)
+            exam = getattr(session.enrollment, "exam", None)
+
         event = cls.objects.create(
             session=session,
+            student=student,
+            exam=exam,
             event_type=event_type,
             severity=severity,
+            violation_count=violation_count,
             payload=payload or {},
             ip_address=ip_address,
             source=source,
         )
         logger.info(
-            "SecurityEvent[%s] session=%d severity=%s",
-            event_type, session.pk, severity,
+            "SecurityEvent[%s] session=%d student=%s violation_#%d severity=%s",
+            event_type, session.pk, student, violation_count, severity,
         )
         return event

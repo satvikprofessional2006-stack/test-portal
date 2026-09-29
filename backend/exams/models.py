@@ -57,10 +57,13 @@ class Exam(models.Model):
         help_text="CIDR ranges that may access this exam. Empty = no restriction.",
     )
 
-    # Scoring
     passing_score = models.PositiveSmallIntegerField(
         null=True, blank=True,
         help_text="Minimum score to pass (optional, informational only)",
+    )
+    max_violations = models.PositiveSmallIntegerField(
+        default=5,
+        help_text="Maximum allowed anti-cheat violations before auto-submission and flagging",
     )
 
     # State flags

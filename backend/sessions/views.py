@@ -102,6 +102,17 @@ class EnterExamView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
+        # 3b. Flagged / Maximum violations check
+        flagged = ExamSession.objects.filter(
+            enrollment=enrollment,
+            is_flagged=True,
+        ).first()
+        if flagged:
+            return Response(
+                {"success": False, "errors": {"detail": f"Your exam attempt was flagged and terminated: {flagged.flag_reason or 'Exceeded security violations'}"}},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         # 4. Resume existing active session (idempotent)
         existing = ExamSession.objects.filter(
             enrollment=enrollment,
@@ -420,6 +431,11 @@ class AdminActiveSessionsView(APIView):
                 "seconds_remaining": s.seconds_remaining,
                 "ip_address": s.ip_address,
                 "last_heartbeat_at": s.last_heartbeat_at.isoformat(),
+                "violation_count": s.violation_count,
+                "max_violations": getattr(s.enrollment.exam, "max_violations", 5) or 5,
+                "is_flagged": s.is_flagged,
+                "flag_reason": s.flag_reason,
+                "status": s.status,
             }
             for s in sessions
         ]

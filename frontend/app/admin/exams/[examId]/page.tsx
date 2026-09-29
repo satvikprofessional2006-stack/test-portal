@@ -71,6 +71,7 @@ export default function ExamDetailPage({ params }: { params: Promise<{ examId: s
   const [editTitle, setEditTitle] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editInstructions, setEditInstructions] = useState("");
+  const [editMaxViolations, setEditMaxViolations] = useState(5);
   const [savingSettings, setSavingSettings] = useState(false);
 
   const fetchExamDetails = async () => {
@@ -89,6 +90,7 @@ export default function ExamDetailPage({ params }: { params: Promise<{ examId: s
       setEditTitle(current.title || "");
       setEditDescription(current.description || "");
       setEditInstructions(current.instructions || "");
+      setEditMaxViolations(current.max_violations ?? 5);
 
       // Load enrollments
       try {
@@ -172,6 +174,7 @@ export default function ExamDetailPage({ params }: { params: Promise<{ examId: s
         title: editTitle,
         description: editDescription,
         instructions: editInstructions,
+        max_violations: editMaxViolations,
       });
       toast.success("Exam details updated!");
       setExam((prev: any) => ({
@@ -179,6 +182,7 @@ export default function ExamDetailPage({ params }: { params: Promise<{ examId: s
         title: editTitle,
         description: editDescription,
         instructions: editInstructions,
+        max_violations: editMaxViolations,
       }));
     } catch (err: any) {
       toast.error(err.response?.data?.errors?.detail || "Failed to save settings");
@@ -496,6 +500,25 @@ export default function ExamDetailPage({ params }: { params: Promise<{ examId: s
                 onChange={(e) => setEditInstructions(e.target.value)}
                 className="w-full px-3.5 py-2 bg-[#0c1322] border border-[#1e2d47] rounded-xl text-sm text-slate-200 focus:outline-none focus:border-blue-500/50"
               />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1.5 flex items-center gap-1.5">
+                <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
+                Maximum Allowed Violations (Strikes)
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={20}
+                required
+                value={editMaxViolations}
+                onChange={(e) => setEditMaxViolations(parseInt(e.target.value) || 5)}
+                className="w-full max-w-xs px-3.5 py-2.5 bg-[#0c1322] border border-[#1e2d47] rounded-xl text-sm text-slate-200 focus:outline-none focus:border-blue-500/50"
+              />
+              <p className="text-[11px] text-slate-500 mt-1">
+                Candidate attempt will be automatically submitted and flagged if violation strikes reach this threshold.
+              </p>
             </div>
 
             <div className="pt-2">

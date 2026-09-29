@@ -9,7 +9,8 @@ import toast from "react-hot-toast";
 import {
   Play, Send, Save, ChevronLeft, ChevronRight,
   Clock, Code2, CheckCircle, XCircle, AlertCircle,
-  Terminal, BookOpen, Loader2, LogOut
+  Terminal, BookOpen, Loader2, LogOut, ShieldAlert,
+  Maximize, AlertTriangle, Lock, Shield
 } from "lucide-react";
 
 // Monaco loaded dynamically (SSR-safe)
@@ -41,6 +42,7 @@ interface Exam {
   instructions: string;
   duration_seconds: number;
   allowed_languages: string[];
+  max_violations?: number;
   questions: Question[];
 }
 
@@ -49,6 +51,10 @@ interface Session {
   seconds_remaining: number;
   status: string;
   expires_at: string;
+  violation_count?: number;
+  max_violations?: number;
+  is_flagged?: boolean;
+  flag_reason?: string;
 }
 
 const LANG_MAP: Record<string, string> = {
@@ -187,6 +193,21 @@ export default function ExamPage() {
   const [runLoading, setRunLoading] = useState(false);
   const [submitLoading, setSubmitLoading] = useState(false);
 
+  // Security & Anti-cheating state
+  const [violations, setViolations] = useState<number>(0);
+  const [maxViolations, setMaxViolations] = useState<number>(5);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [showFullscreenModal, setShowFullscreenModal] = useState<boolean>(false);
+  const [showViolationModal, setShowViolationModal] = useState<boolean>(false);
+  const [latestViolation, setLatestViolation] = useState<{
+    type: string;
+    title: string;
+    message: string;
+    count: number;
+  } | null>(null);
+  const [isTerminated, setIsTerminated] = useState<boolean>(false);
+  const [terminationReason, setTerminationReason] = useState<string>("");
+
   // Timer
   const [secondsLeft, setSecondsLeft] = useState(0);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
@@ -211,11 +232,24 @@ export default function ExamPage() {
       const sessionData = sessionRes.data.data;
       setSession(sessionData);
       setSecondsLeft(sessionData.seconds_remaining);
+      setViolations(sessionData.violation_count || 0);
 
       // Fetch exam details
       const examRes = await examsApi.examDetail(Number(examId));
       const examData = examRes.data.data;
       setExam(examData);
+      const limit = examData.max_violations || sessionData.max_violations || 5;
+      setMaxViolations(limit);
+
+      if (sessionData.is_flagged || (sessionData.violation_count && sessionData.violation_count >= limit)) {
+        setIsTerminated(true);
+        setTerminationReason(sessionData.flag_reason || "Exam attempt has reached the maximum allowed security violations.");
+      } else {
+        // Check fullscreen status on startup
+        if (typeof document !== "undefined" && !document.fullscreenElement) {
+          setShowFullscreenModal(true);
+        }
+      }
 
       // Load saved drafts for first question
       if (examData.questions.length > 0) {
@@ -320,32 +354,217 @@ export default function ExamPage() {
     return () => { if (autosaveRef.current) clearTimeout(autosaveRef.current); };
   }, [code, language]);
 
-  // ─── Security events ────────────────────────────────────────────────────────
+  // ─── Fullscreen & Anti-Cheat Violation Actions ─────────────────────────────
+  const enterFullscreen = async () => {
+    try {
+      const elem = document.documentElement as any;
+      if (elem.requestFullscreen) {
+        await elem.requestFullscreen();
+      } else if (elem.webkitRequestFullscreen) {
+        await elem.webkitRequestFullscreen();
+      } else if (elem.mozRequestFullScreen) {
+        await elem.mozRequestFullScreen();
+      } else if (elem.msRequestFullscreen) {
+        await elem.msRequestFullscreen();
+      }
+      setIsFullscreen(true);
+      setShowFullscreenModal(false);
+      securityApi.logEvent("fullscreen_enter", {});
+    } catch {
+      toast.error("Please allow fullscreen mode to proceed with the exam.");
+    }
+  };
+
+  const recordViolation = async (
+    eventType: string,
+    title: string,
+    message: string,
+    payload: Record<string, any> = {}
+  ) => {
+    // 1. Immediately trigger autosave before logging to preserve candidate code
+    await triggerAutosave();
+
+    try {
+      const res = await securityApi.logEvent(eventType, {
+        ...payload,
+        timestamp: new Date().toISOString(),
+      });
+      const data = res.data;
+      const newCount = typeof data.violation_count === "number" ? data.violation_count : (violations + 1);
+      const maxLimit = typeof data.max_violations === "number" ? data.max_violations : maxViolations;
+
+      setViolations(newCount);
+      setMaxViolations(maxLimit);
+
+      // Check if max violations reached
+      if (data.max_violations_reached || newCount >= maxLimit) {
+        setIsTerminated(true);
+        setTerminationReason(
+          data.message || `Maximum allowed security violations (${newCount}/${maxLimit}) exceeded. Your exam has been automatically submitted and flagged for administrator review.`
+        );
+        toast.error("🚨 Maximum violations reached! Exam auto-submitted.", { duration: 6000 });
+        try {
+          await sessionsApi.complete();
+        } catch {}
+        setTimeout(() => {
+          router.replace("/student/exams");
+        }, 5000);
+        return;
+      }
+
+      // Show violation warning dialog to student
+      setLatestViolation({
+        type: eventType,
+        title,
+        message,
+        count: newCount,
+      });
+      setShowViolationModal(true);
+      toast.error(`⚠️ Security Warning (${newCount}/${maxLimit}): ${title}`, { duration: 4000 });
+    } catch {
+      setViolations(prev => prev + 1);
+    }
+  };
+
+  // Fullscreen event listener
   useEffect(() => {
-    const onVisibilityChange = () => {
-      if (document.hidden) {
-        securityApi.logEvent("tab_switch", { hidden: true });
+    const onFullscreenChange = () => {
+      const isFull = !!(document.fullscreenElement || (document as any).webkitFullscreenElement);
+      setIsFullscreen(isFull);
+      if (!isFull && !loading && session && !isTerminated) {
+        setShowFullscreenModal(true);
+        recordViolation(
+          "fullscreen_exit",
+          "Fullscreen Exited",
+          "Exiting fullscreen mode is strictly prohibited during the examination. Return to fullscreen immediately."
+        );
       }
     };
-    const onBlur = () => securityApi.logEvent("window_blur", {});
-    const onCopy = () => securityApi.logEvent("copy_detected", {});
+
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    document.addEventListener("webkitfullscreenchange", onFullscreenChange);
+    document.addEventListener("mozfullscreenchange", onFullscreenChange);
+    document.addEventListener("MSFullscreenChange", onFullscreenChange);
+
+    return () => {
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+      document.removeEventListener("webkitfullscreenchange", onFullscreenChange);
+      document.removeEventListener("mozfullscreenchange", onFullscreenChange);
+      document.removeEventListener("MSFullscreenChange", onFullscreenChange);
+    };
+  }, [loading, session, isTerminated, violations, maxViolations]);
+
+  // Security events: Tab switch, Blur, Focus, ContextMenu, Copy/Cut/Paste, DevTools
+  useEffect(() => {
+    if (!session || isTerminated) return;
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        recordViolation(
+          "tab_switch",
+          "Tab Switch Detected",
+          "You switched away from the active exam tab. All tab switches are logged and audited."
+        );
+      }
+    };
+
+    const onBlur = () => {
+      recordViolation(
+        "window_blur",
+        "Window Lost Focus",
+        "The examination browser window lost focus. Clicking outside or switching windows is an integrity violation."
+      );
+    };
+
+    const onFocus = () => {
+      securityApi.logEvent("window_focus", {});
+    };
+
+    const onContextMenu = (e: MouseEvent) => {
+      e.preventDefault();
+      recordViolation(
+        "context_menu",
+        "Context Menu Blocked",
+        "Right-clicking is disabled during the exam."
+      );
+    };
+
+    const onCopy = (e: ClipboardEvent) => {
+      e.preventDefault();
+      recordViolation(
+        "copy_detected",
+        "Copy Attempt Blocked",
+        "Copying content out of the exam environment is prohibited."
+      );
+    };
+
+    const onCut = (e: ClipboardEvent) => {
+      e.preventDefault();
+      recordViolation(
+        "cut_detected",
+        "Cut Attempt Blocked",
+        "Cutting content out of the exam environment is prohibited."
+      );
+    };
+
     const onPaste = (e: ClipboardEvent) => {
-      // Allow paste in editor but log it
-      securityApi.logEvent("paste_detected", { length: e.clipboardData?.getData("text").length });
+      e.preventDefault();
+      const length = e.clipboardData?.getData("text")?.length || 0;
+      recordViolation(
+        "paste_detected",
+        "Paste Attempt Blocked",
+        "Pasting external code or content into the exam is prohibited.",
+        { length }
+      );
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      // F12
+      if (e.key === "F12") {
+        e.preventDefault();
+        recordViolation("devtools_shortcut", "Developer Tools Attempt", "F12 key is disabled.");
+        return;
+      }
+      // Ctrl+Shift+I / Cmd+Opt+I (DevTools)
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && ["I", "i", "C", "c", "J", "j"].includes(e.key)) {
+        e.preventDefault();
+        recordViolation("devtools_shortcut", "DevTools Shortcut Attempt", "Developer Tools shortcut was blocked.");
+        return;
+      }
+      // Ctrl+U / Cmd+U (View Source)
+      if ((e.ctrlKey || e.metaKey) && ["u", "U"].includes(e.key)) {
+        e.preventDefault();
+        recordViolation("devtools_shortcut", "View Source Attempt", "View source shortcut is disabled.");
+        return;
+      }
+      // Ctrl+P / Cmd+P (Print)
+      if ((e.ctrlKey || e.metaKey) && ["p", "P"].includes(e.key)) {
+        e.preventDefault();
+        recordViolation("devtools_shortcut", "Print Attempt", "Printing examination is disabled.");
+        return;
+      }
     };
 
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("blur", onBlur);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("contextmenu", onContextMenu);
     document.addEventListener("copy", onCopy);
+    document.addEventListener("cut", onCut);
     document.addEventListener("paste", onPaste);
+    window.addEventListener("keydown", onKeyDown);
 
     return () => {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("blur", onBlur);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("contextmenu", onContextMenu);
       document.removeEventListener("copy", onCopy);
+      document.removeEventListener("cut", onCut);
       document.removeEventListener("paste", onPaste);
+      window.removeEventListener("keydown", onKeyDown);
     };
-  }, []);
+  }, [session, isTerminated, violations, maxViolations]);
 
   // ─── Actions ─────────────────────────────────────────────────────────────────
   const handleTimeExpired = async () => {
@@ -512,6 +731,30 @@ export default function ExamPage() {
           <Clock className="w-3.5 h-3.5" />
           {formatTime(secondsLeft)}
         </div>
+
+        {/* Anti-Cheat Violations Badge */}
+        <div
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold font-mono transition-all ${
+            violations === 0
+              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-500"
+              : violations >= maxViolations - 1
+              ? "border-destructive/60 bg-destructive/20 text-destructive animate-pulse"
+              : "border-amber-500/40 bg-amber-500/15 text-amber-500"
+          }`}
+          title={`Anti-Cheat Violations: ${violations} of ${maxViolations} permitted strikes`}
+        >
+          <ShieldAlert className="w-3.5 h-3.5" />
+          <span>Strikes: {violations} / {maxViolations}</span>
+        </div>
+
+        {/* Fullscreen Button */}
+        <button
+          onClick={enterFullscreen}
+          className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border/60 bg-card hover:bg-muted text-xs font-medium text-foreground transition-colors cursor-pointer"
+          title="Toggle Fullscreen"
+        >
+          <Maximize className="w-3.5 h-3.5 text-primary" /> Fullscreen
+        </button>
 
         {/* Save status */}
         <div className="text-xs text-muted-foreground flex items-center gap-1.5">
@@ -711,6 +954,7 @@ export default function ExamPage() {
                   smoothScrolling: true,
                   cursorBlinking: "smooth",
                   tabSize: 4,
+                  contextmenu: false,
                 }}
               />
             </div>
@@ -809,6 +1053,124 @@ export default function ExamPage() {
           </div>
         </div>
       </div>
+
+      {/* ── Fullscreen Enforcement Overlay ── */}
+      {showFullscreenModal && !isTerminated && (
+        <div className="fixed inset-0 z-50 bg-background/90 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-card border-2 border-primary/40 rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl text-center space-y-5 animate-in fade-in zoom-in duration-200">
+            <div className="w-16 h-16 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center mx-auto text-primary">
+              <ShieldAlert className="w-8 h-8" />
+            </div>
+            <div>
+              <h3 className="text-xl font-bold tracking-tight text-foreground">
+                Fullscreen Mode Required
+              </h3>
+              <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
+                To guarantee examination integrity, you must remain in fullscreen mode throughout this assessment.
+              </p>
+            </div>
+            <div className="bg-muted/40 p-3.5 rounded-2xl border border-border/60 text-left text-xs space-y-2 font-medium text-muted-foreground">
+              <p className="flex items-center gap-2 text-foreground font-semibold">
+                <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                Anti-Cheating Rules:
+              </p>
+              <p>• Switching browser tabs or applications is tracked as a security strike.</p>
+              <p>• Exiting fullscreen will record an integrity violation.</p>
+              <p>• Reaching <span className="text-destructive font-bold">{maxViolations} violations</span> will automatically submit your exam.</p>
+            </div>
+            <button
+              onClick={enterFullscreen}
+              className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-3 px-4 rounded-xl text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Maximize className="w-4 h-4" />
+              <span>Enter Fullscreen & {session ? "Resume" : "Begin"} Examination</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── Security Violation Warning Dialog ── */}
+      {showViolationModal && latestViolation && !isTerminated && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-card border-2 border-destructive/50 rounded-3xl p-6 sm:p-7 max-w-md w-full shadow-2xl space-y-4 animate-in fade-in zoom-in duration-150">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-destructive/15 border border-destructive/30 flex items-center justify-center text-destructive">
+                  <ShieldAlert className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="text-base font-bold text-foreground">
+                    Security Warning Recorded
+                  </h4>
+                  <p className="text-xs text-destructive font-semibold">
+                    Strike {latestViolation.count} of {maxViolations}
+                  </p>
+                </div>
+              </div>
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-muted text-muted-foreground border border-border">
+                {latestViolation.type}
+              </span>
+            </div>
+
+            <div className="p-3.5 bg-destructive/10 border border-destructive/25 rounded-2xl">
+              <p className="text-xs font-semibold text-destructive">
+                {latestViolation.title}
+              </p>
+              <p className="text-xs text-foreground/80 mt-1 leading-relaxed">
+                {latestViolation.message}
+              </p>
+            </div>
+
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              All answers have been autosaved. Remaining strikes allowed:{" "}
+              <strong className="text-foreground">{Math.max(0, maxViolations - latestViolation.count)}</strong>.
+              If you reach {maxViolations} strikes, your exam will be terminated immediately.
+            </p>
+
+            <button
+              onClick={() => {
+                setShowViolationModal(false);
+                if (typeof document !== "undefined" && !document.fullscreenElement) {
+                  enterFullscreen();
+                }
+              }}
+              className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-2.5 px-4 rounded-xl text-xs transition-all cursor-pointer"
+            >
+              I Understand — Return to Exam
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── Auto-Submitted / Terminated Screen ── */}
+      {isTerminated && (
+        <div className="fixed inset-0 z-50 bg-background/95 backdrop-blur-lg flex items-center justify-center p-4">
+          <div className="bg-card border-2 border-destructive rounded-3xl p-8 max-w-lg w-full shadow-2xl text-center space-y-5 animate-in fade-in zoom-in duration-200">
+            <div className="w-16 h-16 rounded-2xl bg-destructive/20 border border-destructive/40 flex items-center justify-center mx-auto text-destructive animate-pulse">
+              <AlertCircle className="w-8 h-8" />
+            </div>
+            <div>
+              <h2 className="text-2xl font-bold tracking-tight text-destructive">
+                Exam Terminated & Flagged
+              </h2>
+              <p className="text-xs font-medium text-foreground/80 mt-2 leading-relaxed">
+                {terminationReason || "Your exam attempt has exceeded the allowable security violation limit."}
+              </p>
+            </div>
+            <div className="bg-muted/40 p-4 rounded-2xl border border-border text-xs text-muted-foreground text-left space-y-1.5 font-mono">
+              <p>• Final answers automatically preserved and submitted.</p>
+              <p>• Audit log containing timestamps and event types recorded.</p>
+              <p>• Session marked for administrative / academic integrity review.</p>
+            </div>
+            <button
+              onClick={() => router.replace("/student/exams")}
+              className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-3 px-4 rounded-xl text-xs shadow-md transition-all cursor-pointer"
+            >
+              Return to Candidate Workspace
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
