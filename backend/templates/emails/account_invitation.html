@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Account Setup — DHRONA Exam Portal</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      margin: 0;
+      padding: 0;
+      background-color: #f8fafc;
+      color: #1e293b;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrapper {
+      width: 100%;
+      background-color: #f8fafc;
+      padding: 40px 16px;
+    }
+    .container {
+      max-width: 580px;
+      margin: 0 auto;
+      background-color: #ffffff;
+      border-radius: 12px;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+      overflow: hidden;
+    }
+    .header {
+      background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);
+      padding: 28px 32px;
+      text-align: left;
+    }
+    .header h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      color: #ffffff;
+      letter-spacing: -0.02em;
+    }
+    .header p {
+      margin: 4px 0 0 0;
+      font-size: 13px;
+      color: #bfdbfe;
+    }
+    .content {
+      padding: 32px;
+    }
+    .greeting {
+      font-size: 16px;
+      font-weight: 600;
+      margin: 0 0 16px 0;
+      color: #0f172a;
+    }
+    .message {
+      font-size: 14px;
+      line-height: 1.6;
+      color: #334155;
+      margin: 0 0 24px 0;
+    }
+    .action-box {
+      text-align: center;
+      margin: 28px 0;
+    }
+    .btn {
+      display: inline-block;
+      background-color: #2563eb;
+      color: #ffffff !important;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 14px;
+      padding: 12px 28px;
+      border-radius: 8px;
+      box-shadow: 0 2px 4px rgba(37, 99, 235, 0.2);
+    }
+    .btn:hover {
+      background-color: #1d4ed8;
+    }
+    .fallback-box {
+      margin-top: 20px;
+      text-align: left;
+    }
+    .fallback-label {
+      font-size: 12px;
+      color: #64748b;
+      margin-bottom: 6px;
+    }
+    .fallback-url {
+      font-size: 12px;
+      color: #2563eb;
+      word-break: break-all;
+      background-color: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      padding: 10px 12px;
+      border-radius: 6px;
+      font-family: ui-monospace, Menlo, Consolas, monospace;
+    }
+    .security-notice {
+      background-color: #f8fafc;
+      border-left: 4px solid #2563eb;
+      padding: 16px 18px;
+      border-radius: 0 8px 8px 0;
+      margin: 24px 0;
+    }
+    .security-notice h4 {
+      margin: 0 0 8px 0;
+      font-size: 13px;
+      color: #1e3a8a;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .security-notice ul {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 13px;
+      color: #475569;
+      line-height: 1.6;
+    }
+    .security-notice li {
+      margin-bottom: 4px;
+    }
+    .disclaimer {
+      font-size: 13px;
+      color: #64748b;
+      line-height: 1.5;
+      margin-top: 20px;
+      margin-bottom: 0;
+    }
+    .footer {
+      border-top: 1px solid #e2e8f0;
+      padding: 20px 32px;
+      text-align: center;
+      font-size: 12px;
+      color: #94a3b8;
+      background-color: #fafafa;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrapper">
+    <div class="container">
+      <div class="header">
+        <h1>DHRONA Exam Portal</h1>
+        <p>University Examination &amp; Assessment Platform</p>
+      </div>
+      <div class="content">
+        <div class="greeting">Hello {{ user_name }},</div>
+        <p class="message">
+          An examination portal account has been created for you.
+        </p>
+        <p class="message">
+          To activate your DHRONA account and create your permanent password, complete the secure account setup below.
+        </p>
+
+        <div class="action-box">
+          <a href="{{ setup_url }}" class="btn" target="_blank" rel="noopener noreferrer">Complete Account Setup</a>
+          <div class="fallback-box">
+            <div class="fallback-label">If the button above does not work, use the secure link below:</div>
+            <div class="fallback-url">{{ setup_url }}</div>
+          </div>
+        </div>
+
+        <div class="security-notice">
+          <h4>Security Guidelines</h4>
+          <ul>
+            <li>You will create your own permanent password.</li>
+            <li>No temporary password is required for this setup.</li>
+            <li>This setup link is single-use.</li>
+            <li>This setup link expires in 24 hours.</li>
+            <li>Never share this link or your password with anyone.</li>
+            <li>DHRONA administrators will never ask for your password.</li>
+          </ul>
+        </div>
+
+        <p class="disclaimer">
+          If you did not expect this invitation, contact your examination administrator.
+        </p>
+      </div>
+      <div class="footer">
+        &copy; DHRONA Exam Portal &bull; University Examination &amp; Assessment Platform<br>
+        This is an automated administrative notification. Please do not reply directly to this email.
+      </div>
+    </div>
+  </div>
+</body>
+</html>

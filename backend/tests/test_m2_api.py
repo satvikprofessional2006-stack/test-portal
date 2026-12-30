@@ -411,3 +411,78 @@ class SecurityEventAPITests(TestCase):
         self.assertEqual(run_resp.status_code, 403)
         self.assertIn("terminated and flagged", run_resp.data["errors"]["detail"])
 
+    def test_auto_submit_on_timer_expiration(self):
+        # Save a code draft
+        question = make_question(self.exam)
+        self.client.post("/api/v1/sessions/autosave/", {
+            "question_id": question.pk,
+            "language": "python3",
+            "code": "print('auto-submitted answer')",
+        }, format="json")
+
+        session = ExamSession.objects.get(enrollment=self.enrollment)
+        session.expires_at = timezone.now() - datetime.timedelta(seconds=1)
+        session.save(update_fields=["expires_at"])
+
+        # Timer query triggers server-authoritative auto_submit
+        resp = self.client.get("/api/v1/sessions/timer/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["data"]["seconds_remaining"], 0)
+        self.assertEqual(resp.data["data"]["status"], ExamSession.Status.AUTO_SUBMITTED)
+
+        session.refresh_from_db()
+        self.assertEqual(session.status, ExamSession.Status.AUTO_SUBMITTED)
+        self.assertEqual(session.enrollment.status, ExamEnrollment.Status.COMPLETED)
+
+        # Confirm a Submission was generated from the autosaved draft
+        from submissions.models import Submission
+        sub = Submission.objects.filter(session=session, question=question).first()
+        self.assertIsNotNone(sub)
+        self.assertEqual(sub.code, "print('auto-submitted answer')")
+
+    def test_disconnection_and_recovery(self):
+        session = ExamSession.objects.get(enrollment=self.enrollment)
+        session.mark_disconnected()
+        self.assertEqual(session.status, ExamSession.Status.DISCONNECTED)
+        self.assertIsNotNone(session.disconnected_at)
+
+        # EnterExam resumes and recovers the session
+        resp = self.client.post(f"/api/v1/sessions/enter/{self.exam.pk}/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.data["resumed"])
+
+        session.refresh_from_db()
+        self.assertEqual(session.status, ExamSession.Status.ACTIVE)
+        self.assertIsNone(session.disconnected_at)
+
+    def test_require_lockdown_client_enforcement(self):
+        self.exam.require_lockdown_client = True
+        self.exam.save()
+
+        # Another student attempting entry without lockdown
+        other_student = make_student(email="student2@test.com")
+        ExamEnrollment.objects.create(exam=self.exam, student=other_student)
+        self.client.force_authenticate(user=other_student)
+
+        # Plain web entry rejected
+        resp_plain = self.client.post(f"/api/v1/sessions/enter/{self.exam.pk}/", {})
+        self.assertEqual(resp_plain.status_code, 403)
+        self.assertIn("protected examination", resp_plain.data["errors"]["detail"].lower())
+        self.assertIn("exam client", resp_plain.data["errors"]["detail"].lower())
+
+        # Entry with active lockdown allowed
+        resp_locked = self.client.post(f"/api/v1/sessions/enter/{self.exam.pk}/", {
+            "lockdown_status": "active",
+            "device_info": {"os": "macOS", "version": "15.0"},
+        }, format="json")
+        self.assertEqual(resp_locked.status_code, 201)
+        self.assertEqual(resp_locked.data["data"]["lockdown_status"], "active")
+
+    def test_already_submitted_session_cannot_reenter(self):
+        session = ExamSession.objects.get(enrollment=self.enrollment)
+        session.complete()
+
+        resp = self.client.post(f"/api/v1/sessions/enter/{self.exam.pk}/")
+        self.assertEqual(resp.status_code, 403)
+        self.assertIn("already been submitted", resp.data["errors"]["detail"])
+

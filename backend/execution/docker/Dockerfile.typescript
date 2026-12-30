@@ -1,0 +1,4 @@
+FROM node:20-alpine
+RUN npm install -g typescript@5.4.5 @types/node
+ENV NODE_PATH=/usr/local/lib/node_modules
+WORKDIR /sandbox

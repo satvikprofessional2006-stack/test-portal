@@ -18,7 +18,11 @@ class SubmissionVerdict(models.TextChoices):
     PENDING = "pending", "Pending"
     RUNNING = "running", "Running"
     ACCEPTED = "accepted", "Accepted"
+    CORRECT = "correct", "Correct"
     WRONG_ANSWER = "wrong_answer", "Wrong Answer"
+    PARTIAL = "partial", "Partially Correct"
+    MANUAL_REVIEW = "manual_review", "Pending Manual Review"
+    UNANSWERED = "unanswered", "Unanswered"
     TIME_LIMIT_EXCEEDED = "tle", "Time Limit Exceeded"
     MEMORY_LIMIT_EXCEEDED = "mle", "Memory Limit Exceeded"
     COMPILATION_ERROR = "compilation_error", "Compilation Error"
@@ -49,8 +53,10 @@ class Submission(models.Model):
         related_name="submissions",
     )
 
-    language = models.CharField(max_length=20)
-    code = models.TextField()
+    language = models.CharField(max_length=20, blank=True, default="")
+    code = models.TextField(blank=True, default="")
+    answer_payload = models.JSONField(default=dict, blank=True)
+    status = models.CharField(max_length=30, default="evaluated", blank=True, db_index=True)
 
     submitted_at = models.DateTimeField(default=timezone.now, db_index=True)
     verdict = models.CharField(
@@ -60,8 +66,11 @@ class Submission(models.Model):
         db_index=True,
     )
 
-    # Aggregated results (filled once worker completes)
+    # Aggregated results
     score = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True)
+    max_score = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True)
+    is_correct = models.BooleanField(null=True, blank=True)
+    feedback = models.TextField(blank=True, default="")
     passed_test_cases = models.PositiveSmallIntegerField(null=True, blank=True)
     total_test_cases = models.PositiveSmallIntegerField(null=True, blank=True)
 
@@ -75,12 +84,26 @@ class Submission(models.Model):
     judged_at = models.DateTimeField(null=True, blank=True)
     worker_id = models.CharField(max_length=100, blank=True)
 
+    # Idempotency tracking (network retry / double-click protection)
+    idempotency_key = models.CharField(
+        max_length=64, null=True, blank=True, db_index=True,
+        help_text="Idempotency key to prevent duplicate submissions on network retry/double-click",
+    )
+
     class Meta:
         db_table = "submissions_submission"
         ordering = ["-submitted_at"]
         indexes = [
             models.Index(fields=["session", "question", "-submitted_at"]),
             models.Index(fields=["verdict"]),
+            models.Index(fields=["session", "idempotency_key"]),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["session", "idempotency_key"],
+                condition=models.Q(idempotency_key__isnull=False),
+                name="unique_session_submission_idempotency_key",
+            ),
         ]
 
     def __str__(self):

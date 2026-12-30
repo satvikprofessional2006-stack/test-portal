@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import SecurityEvent
+from .models import SecurityEvent, DeviceRegistration
 
 
 @admin.register(SecurityEvent)
@@ -21,3 +21,15 @@ class SecurityEventAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(DeviceRegistration)
+class DeviceRegistrationAdmin(admin.ModelAdmin):
+    list_display = (
+        "id", "device_id", "status", "label", "model_name", "enrolled_by", "enrolled_at", "revoked_at",
+    )
+    list_filter = ("status", "model_name")
+    search_fields = ("device_id", "public_key", "label", "enrolled_by__email")
+    readonly_fields = ("created_at", "updated_at")
+    ordering = ("-enrolled_at",)
+

@@ -1,0 +1,11 @@
+FROM alpine:3.19
+
+RUN apk add --no-cache mariadb mariadb-client python3 py3-pip && \
+    pip install --break-system-packages pymysql
+
+RUN mariadb-install-db --user=root --datadir=/var/lib/mysql
+
+COPY mysql_runner.py /usr/local/bin/mysql_runner.py
+RUN chmod +x /usr/local/bin/mysql_runner.py
+
+WORKDIR /sandbox

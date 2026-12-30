@@ -1,0 +1,26 @@
+DHRONA Exam Portal
+University Examination & Assessment Platform
+--------------------------------------------------
+
+Hello {{ user_name }},
+
+An examination portal account has been created for you.
+
+To activate your DHRONA account and create your permanent password, complete the secure account setup below.
+
+Complete Account Setup:
+{{ setup_url }}
+
+Security Guidelines
+• You will create your own permanent password.
+• No temporary password is required for this setup.
+• This setup link is single-use.
+• This setup link expires in 24 hours.
+• Never share this link or your password with anyone.
+• DHRONA administrators will never ask for your password.
+
+If you did not expect this invitation, contact your examination administrator.
+
+--------------------------------------------------
+DHRONA Exam Portal • University Examination & Assessment Platform
+This is an automated administrative notification.

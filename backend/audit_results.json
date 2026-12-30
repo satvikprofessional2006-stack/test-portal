@@ -1,0 +1,215 @@
+{
+  "toolchains": [
+    {
+      "language": "Python 3",
+      "image": "python:3.11-alpine",
+      "detected_version": "Python 3.11.16",
+      "compile_cmd": "N/A (Interpreted)",
+      "exec_cmd": "python3 /sandbox/solution.py",
+      "verdict": "accepted",
+      "time_ms": 123,
+      "passed": true,
+      "stdout": "Python3 Verified"
+    },
+    {
+      "language": "GCC (C)",
+      "image": "gcc:13-bookworm",
+      "detected_version": "gcc (GCC) 13.5.0",
+      "compile_cmd": "gcc -O2 -o /sandbox/bin /sandbox/solution.c",
+      "exec_cmd": "/sandbox/bin",
+      "verdict": "accepted",
+      "time_ms": 135,
+      "passed": true,
+      "stdout": "C Verified"
+    },
+    {
+      "language": "G++ (C++17)",
+      "image": "gcc:13-bookworm",
+      "detected_version": "g++ (GCC) 13.5.0",
+      "compile_cmd": "g++ -std=c++17 -O2 -o /sandbox/bin /sandbox/solution.cpp",
+      "exec_cmd": "/sandbox/bin",
+      "verdict": "accepted",
+      "time_ms": 244,
+      "passed": true,
+      "stdout": "C++17 Verified"
+    },
+    {
+      "language": "OpenJDK 17",
+      "image": "eclipse-temurin:17-alpine",
+      "detected_version": "openjdk version \"17.0.20.1\" 2026-08-18 LTS",
+      "compile_cmd": "javac /sandbox/Main.java",
+      "exec_cmd": "java -cp /sandbox Main",
+      "verdict": "accepted",
+      "time_ms": 450,
+      "passed": true,
+      "stdout": "Java 17 Verified"
+    },
+    {
+      "language": "JavaScript / Node.js",
+      "image": "node:20-alpine",
+      "detected_version": "v20.20.2",
+      "compile_cmd": "N/A (Interpreted)",
+      "exec_cmd": "node /sandbox/solution.js",
+      "verdict": "accepted",
+      "time_ms": 141,
+      "passed": true,
+      "stdout": "Node.js Verified"
+    }
+  ],
+  "matrix": {
+    "python": {
+      "ac": true,
+      "wa": true,
+      "ce": true,
+      "re": true,
+      "tle": true,
+      "mle": true,
+      "ole": true,
+      "input_handling": true,
+      "multi_tc": true,
+      "empty_input": true
+    },
+    "c": {
+      "ac": true,
+      "wa": true,
+      "ce": true,
+      "re": true,
+      "tle": true,
+      "mle": true,
+      "ole": true,
+      "input_handling": true,
+      "multi_tc": true,
+      "empty_input": true
+    },
+    "cpp": {
+      "ac": true,
+      "wa": true,
+      "ce": true,
+      "re": true,
+      "tle": true,
+      "mle": true,
+      "ole": true,
+      "input_handling": true,
+      "multi_tc": true,
+      "empty_input": true
+    },
+    "java": {
+      "ac": true,
+      "wa": true,
+      "ce": true,
+      "re": true,
+      "tle": true,
+      "mle": true,
+      "ole": true,
+      "input_handling": true,
+      "multi_tc": true,
+      "empty_input": true
+    },
+    "javascript": {
+      "ac": true,
+      "wa": true,
+      "ce": true,
+      "re": true,
+      "tle": true,
+      "mle": true,
+      "ole": true,
+      "input_handling": true,
+      "multi_tc": true,
+      "empty_input": true
+    }
+  },
+  "test_case_tracking": {
+    "results": [
+      {
+        "tc_id": 1,
+        "verdict": "accepted",
+        "matched": true,
+        "time_ms": 16
+      },
+      {
+        "tc_id": 2,
+        "verdict": "wrong_answer",
+        "matched": false,
+        "time_ms": 12
+      },
+      {
+        "tc_id": 3,
+        "verdict": "accepted",
+        "matched": true,
+        "time_ms": 10
+      },
+      {
+        "tc_id": 4,
+        "verdict": "wrong_answer",
+        "matched": false,
+        "time_ms": 10
+      }
+    ],
+    "success": true,
+    "preserves_id": true,
+    "preserves_time": true,
+    "preserves_matched": true
+  },
+  "security_attacks": {
+    "1_network_access": {
+      "contained": true,
+      "detail": "NET_BLOCKED: URLError"
+    },
+    "2_service_access": {
+      "contained": true,
+      "detail": "PORT_BLOCKED: 5432\nPORT_BLOCKED: 6379\nPORT_BLOCKED: 8000"
+    },
+    "3_env_secrets": {
+      "contained": true,
+      "detail": "SECRET_KEY:None\nDATABASE_URL:None\nREDIS_URL:None\nOPENAI_API_KEY:None\nAWS_SECRET_ACCESS_KEY:None"
+    },
+    "4_sensitive_fs": {
+      "contained": true,
+      "detail": "SHADOW_BLOCKED: PermissionError\nPASSWD_BLOCKED: PermissionError"
+    },
+    "5_app_source": {
+      "contained": true,
+      "detail": "FOUND_SRC: []"
+    },
+    "6_docker_socket": {
+      "contained": true,
+      "detail": "SOCK_EXISTS: False"
+    },
+    "7_pid_exhaustion": {
+      "contained": true,
+      "detail": "verdict=accepted, stdout=FORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError\nFORK_CONTAINED: BlockingIOError"
+    },
+    "8_infinite_loop": {
+      "contained": true,
+      "detail": "verdict=tle, time_ms=1000"
+    },
+    "9_excessive_memory": {
+      "contained": true,
+      "detail": "verdict=mle"
+    },
+    "10_excessive_output": {
+      "contained": true,
+      "detail": "verdict=ole, length=1048576"
+    },
+    "11_filesystem_abuse": {
+      "contained": true,
+      "detail": "WRITE_ROOT_BLOCKED: PermissionError"
+    },
+    "12_privilege_escalation": {
+      "contained": true,
+      "detail": "UID:1000:GID:1000\nESCALATION_BLOCKED: PermissionError"
+    },
+    "13_child_process": {
+      "contained": true,
+      "detail": "verdict=accepted"
+    },
+    "14_process_persistence": {
+      "contained": true,
+      "detail": "verdict=accepted"
+    },
+    "15_cross_submission_files": {
+      "contained": true,
+      "detail": "OTHER_SANDBOXES: []"
+    }
+  }
+}

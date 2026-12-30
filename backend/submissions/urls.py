@@ -7,6 +7,7 @@ from .views import (
     SubmitCodeView,
     SubmissionStatusView,
     StudentSubmissionListView,
+    StudentHistoryView,
     AdminSubmissionListView,
 )
 
@@ -17,6 +18,7 @@ urlpatterns = [
     path("submit/", SubmitCodeView.as_view(), name="submit-code"),
     path("<int:submission_id>/", SubmissionStatusView.as_view(), name="submission-status"),
     path("my/", StudentSubmissionListView.as_view(), name="student-submissions"),
+    path("history/", StudentHistoryView.as_view(), name="student-history"),
 
     # Admin
     path("", AdminSubmissionListView.as_view(), name="admin-submissions"),

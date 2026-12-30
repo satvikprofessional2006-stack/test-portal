@@ -1,0 +1,20 @@
+{
+  "hidden_test_security": {
+    "exam_api_safe": true,
+    "question_api_safe": true,
+    "testcase_endpoint_blocked": true,
+    "submission_api_safe": true
+  },
+  "concurrency_idempotency": {
+    "idempotency_preserved": true,
+    "debounce_preserved": true
+  },
+  "database_integrity": {
+    "valid_links": true,
+    "results_linked": true,
+    "verdict": "wrong_answer",
+    "score": "0.00",
+    "passed_test_cases": 0,
+    "total_test_cases": 3
+  }
+}

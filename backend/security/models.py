@@ -9,6 +9,7 @@ Events are logged from both the frontend (JS events) and backend
 """
 
 import logging
+from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
@@ -43,12 +44,24 @@ class SecurityEventType(models.TextChoices):
     SUSPICIOUS_USER_AGENT = "suspicious_user_agent", "Unexpected user-agent change"
     SESSION_REPLAY_ATTEMPT = "session_replay_attempt", "Reuse of an expired token"
 
-    # Network
+    # Network & Lockdown
     NETWORK_OFFLINE = "network_offline", "Student went offline"
     NETWORK_ONLINE = "network_online", "Student came back online"
+    NETWORK_DISCONNECTED = "network_disconnected", "Network Disconnected — heartbeat missing"
+    NETWORK_RECONNECTED = "network_reconnected", "Network Reconnected — connection restored"
+    LOCKDOWN_LOST = "lockdown_lost", "Lockdown Lost — OS-level lockdown disengaged"
+    LOCKDOWN_RESTORED = "lockdown_restored", "Lockdown Restored — OS-level lockdown re-engaged"
+    HEARTBEAT_TIMEOUT = "heartbeat_timeout", "Heartbeat Timeout — client unreachable past grace window"
+    SESSION_CONFLICT = "session_conflict", "Session Conflict — simultaneous access attempt detected"
+    UNAUTHORIZED_REQUEST = "unauthorized_request", "Unauthorized Request — rejected server-side"
+    APPLICATION_TERMINATED = "application_terminated", "Application Terminated unexpectedly"
 
-    # Admin actions
+    # Submission & Completion
+    EXAM_ENTERED = "exam_entered", "Student entered the exam"
+    AUTO_SUBMITTED = "auto_submitted", "Exam Auto-Submitted — latest answers persisted"
+    MANUAL_SUBMITTED = "manual_submitted", "Exam Manually Submitted by student"
     ADMIN_TERMINATED = "admin_terminated", "Session terminated by administrator"
+    PROCTOR_OVERRIDE = "proctor_override", "Proctor Override — invigilator authorized emergency exit"
     EXAM_SUBMITTED = "exam_submitted", "Student submitted the exam"
     EXAM_TIME_EXPIRED = "exam_time_expired", "Exam time expired"
 
@@ -81,6 +94,17 @@ EVENT_SEVERITY_MAP = {
     SecurityEventType.SESSION_REPLAY_ATTEMPT: SecurityEventSeverity.CRITICAL,
     SecurityEventType.NETWORK_OFFLINE: SecurityEventSeverity.INFO,
     SecurityEventType.NETWORK_ONLINE: SecurityEventSeverity.INFO,
+    SecurityEventType.NETWORK_DISCONNECTED: SecurityEventSeverity.LOW,
+    SecurityEventType.NETWORK_RECONNECTED: SecurityEventSeverity.INFO,
+    SecurityEventType.LOCKDOWN_LOST: SecurityEventSeverity.HIGH,
+    SecurityEventType.LOCKDOWN_RESTORED: SecurityEventSeverity.INFO,
+    SecurityEventType.HEARTBEAT_TIMEOUT: SecurityEventSeverity.MEDIUM,
+    SecurityEventType.SESSION_CONFLICT: SecurityEventSeverity.HIGH,
+    SecurityEventType.UNAUTHORIZED_REQUEST: SecurityEventSeverity.HIGH,
+    SecurityEventType.APPLICATION_TERMINATED: SecurityEventSeverity.HIGH,
+    SecurityEventType.EXAM_ENTERED: SecurityEventSeverity.INFO,
+    SecurityEventType.AUTO_SUBMITTED: SecurityEventSeverity.INFO,
+    SecurityEventType.MANUAL_SUBMITTED: SecurityEventSeverity.INFO,
     SecurityEventType.ADMIN_TERMINATED: SecurityEventSeverity.INFO,
     SecurityEventType.EXAM_SUBMITTED: SecurityEventSeverity.INFO,
     SecurityEventType.EXAM_TIME_EXPIRED: SecurityEventSeverity.INFO,
@@ -190,3 +214,98 @@ class SecurityEvent(models.Model):
             event_type, session.pk, student, violation_count, severity,
         )
         return event
+
+
+class DeviceRegistrationStatus(models.TextChoices):
+    """Status for device-bound hardware attestation keys."""
+    PENDING = "PENDING", "Pending Approval"
+    APPROVED = "APPROVED", "Approved"
+    REVOKED = "REVOKED", "Revoked"
+
+
+class DeviceRegistration(models.Model):
+    """
+    Registry of hardware/device-bound public keys approved for macOS native lockdown assessment.
+    Prevents unauthorized or untrusted clients from submitting fake attestation signatures.
+    """
+    device_id = models.CharField(
+        max_length=128,
+        db_index=True,
+        help_text="Unique hardware/device identifier, e.g. IOPlatformUUID or serial hash"
+    )
+    public_key = models.CharField(
+        max_length=256,
+        unique=True,
+        db_index=True,
+        help_text="Uncompressed SECP256R1 public key hex (130 hex characters starting with 04)"
+    )
+    key_id = models.CharField(
+        max_length=128,
+        blank=True,
+        default="mac-device-se-p256",
+        help_text="Keychain/Secure Enclave key tag or identifier"
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=DeviceRegistrationStatus.choices,
+        default=DeviceRegistrationStatus.APPROVED,
+        db_index=True,
+    )
+    label = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        help_text="Friendly name or lab machine label, e.g. CS Lab Mac #12"
+    )
+    model_name = models.CharField(
+        max_length=128,
+        blank=True,
+        default="",
+        help_text="Hardware model, e.g. MacBookPro18,1"
+    )
+    client_version = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        help_text="Exam client build/version at enrollment"
+    )
+
+    enrolled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="enrolled_devices",
+        help_text="Administrator who authorized this device enrollment"
+    )
+    enrolled_at = models.DateTimeField(default=timezone.now)
+
+    revoked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="revoked_devices",
+    )
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revocation_reason = models.TextField(blank=True, default="")
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "security_device_registration"
+        indexes = [
+            models.Index(fields=["device_id", "status"]),
+            models.Index(fields=["public_key", "status"]),
+        ]
+
+    def __str__(self):
+        return f"DeviceRegistration({self.device_id}, status={self.status}, key={self.public_key[:16]}...)"
+
+    def revoke(self, user=None, reason=""):
+        self.status = DeviceRegistrationStatus.REVOKED
+        self.revoked_at = timezone.now()
+        self.revoked_by = user
+        self.revocation_reason = reason
+        self.save(update_fields=["status", "revoked_at", "revoked_by", "revocation_reason", "updated_at"])
