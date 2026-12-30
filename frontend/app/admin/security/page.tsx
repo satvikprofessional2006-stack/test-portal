@@ -47,8 +47,8 @@ export default function AdminSecurityEventsPage() {
         severity: severityFilter !== "all" ? severityFilter : undefined,
         event_type: eventTypeFilter !== "all" ? eventTypeFilter : undefined,
       });
-      const list = res.data.results || res.data || [];
-      setEvents(list);
+      const list = res.data?.data || res.data?.results || (Array.isArray(res.data) ? res.data : []);
+      setEvents(Array.isArray(list) ? list : []);
     } catch (err: any) {
       toast.error(err.response?.data?.errors?.detail || "Failed to load security audit events");
     } finally {

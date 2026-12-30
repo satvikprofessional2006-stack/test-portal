@@ -179,3 +179,298 @@ code, pre, .font-mono { font-family: var(--font-montserrat), monospace; }
 }
 
 .animate-pulse-ring { animation: pulse-ring 2s infinite; }
+
+/* Per-Test-Case Execution Animations */
+@keyframes tc-pop {
+  0% { transform: scale(0.7); opacity: 0; }
+  60% { transform: scale(1.15); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.tc-animate-pop {
+  animation: tc-pop 250ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes tc-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-3px); }
+  75% { transform: translateX(3px); }
+}
+
+.tc-animate-shake {
+  animation: tc-shake 280ms ease-in-out forwards;
+}
+
+@keyframes tc-fade-in {
+  from { opacity: 0; transform: translateY(2px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.tc-animate-fade {
+  animation: tc-fade-in 200ms ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tc-animate-pop,
+  .tc-animate-shake,
+  .tc-animate-fade {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
+/* ==========================================================================
+   Global Light Mode Contrast Fixes (leaves .dark mode 100% untouched)
+   Corrects pages/components that use hardcoded dark-mode Tailwind classes
+   (e.g., bg-slate-900, text-white, border-slate-800) without dark: prefixes.
+   ========================================================================== */
+html:not(.dark) {
+  color-scheme: light;
+}
+
+/* Dark surface backgrounds (including ALL opacity variants like /20, /30, /40, /60) -> clean light surfaces */
+html:not(.dark) [class*="bg-slate-950"]:not([class*="hover:bg-slate-950"]),
+html:not(.dark) [class*="bg-gray-950"]:not([class*="hover:bg-gray-950"]),
+html:not(.dark) [class*="bg-zinc-950"]:not([class*="hover:bg-zinc-950"]),
+html:not(.dark) [class*="bg-neutral-950"]:not([class*="hover:bg-neutral-950"]),
+html:not(.dark) [class*="bg-[#0c1322]"]:not([class*="hover:bg-[#0c1322]"]),
+html:not(.dark) [class*="bg-[#0a0f1c]"]:not([class*="hover:bg-[#0a0f1c]"]),
+html:not(.dark) [class*="bg-[#0a0f1d]"]:not([class*="hover:bg-[#0a0f1d]"]),
+html:not(.dark) [class*="bg-[#0d0d1b]"]:not([class*="hover:bg-[#0d0d1b]"]),
+html:not(.dark) [class*="bg-[#0f172a]"]:not([class*="hover:bg-[#0f172a]"]),
+html:not(.dark) [class*="bg-[#0b1220]"]:not([class*="hover:bg-[#0b1220]"]) {
+  background-color: #fffaf3 !important;
+}
+
+html:not(.dark) [class*="bg-blue-950"],
+html:not(.dark) [class*="bg-blue-900"] {
+  background-color: #eff6ff !important;
+}
+
+html:not(.dark) [class*="bg-amber-950"],
+html:not(.dark) [class*="bg-amber-900"] {
+  background-color: #fffbeb !important;
+}
+
+html:not(.dark) [class*="bg-emerald-950"],
+html:not(.dark) [class*="bg-emerald-900"] {
+  background-color: #ecfdf5 !important;
+}
+
+html:not(.dark) [class*="bg-purple-950"],
+html:not(.dark) [class*="bg-purple-900"] {
+  background-color: #f5f3ff !important;
+}
+
+html:not(.dark) [class*="bg-red-950"],
+html:not(.dark) [class*="bg-red-900"] {
+  background-color: #fef2f2 !important;
+}
+
+html:not(.dark) [class*="bg-yellow-950"],
+html:not(.dark) [class*="bg-yellow-900"] {
+  background-color: #fefce8 !important;
+}
+
+/* Dark hex borders */
+html:not(.dark) [class*="border-[#1e2d47]"],
+html:not(.dark) [class*="border-[#0c1322]"],
+html:not(.dark) [class*="border-[#19243a]"] {
+  border-color: #e2d4c3 !important;
+}
+
+html:not(.dark) [class*="bg-slate-900"]:not([class*="hover:bg-slate-900"]),
+html:not(.dark) [class*="bg-gray-900"]:not([class*="hover:bg-gray-900"]),
+html:not(.dark) [class*="bg-zinc-900"]:not([class*="hover:bg-zinc-900"]),
+html:not(.dark) [class*="bg-neutral-900"]:not([class*="hover:bg-neutral-900"]),
+html:not(.dark) [class*="bg-[#111827]"]:not([class*="hover:bg-[#111827]"]),
+html:not(.dark) [class*="bg-[#111a2e]"]:not([class*="hover:bg-[#111a2e]"]),
+html:not(.dark) [class*="bg-[#131c2e]"]:not([class*="hover:bg-[#131c2e]"]) {
+  background-color: #ffffff !important;
+}
+
+html:not(.dark) [class*="bg-slate-800"]:not([class*="hover:bg-slate-800"]),
+html:not(.dark) [class*="bg-gray-800"]:not([class*="hover:bg-gray-800"]),
+html:not(.dark) [class*="bg-zinc-800"]:not([class*="hover:bg-zinc-800"]),
+html:not(.dark) [class*="bg-neutral-800"]:not([class*="hover:bg-neutral-800"]),
+html:not(.dark) [class*="bg-[#1e2d47]"]:not([class*="hover:bg-[#1e2d47]"]) {
+  background-color: #f6ede1 !important;
+}
+
+html:not(.dark) [class*="bg-slate-700"]:not([class*="hover:bg-slate-700"]),
+html:not(.dark) [class*="bg-gray-700"]:not([class*="hover:bg-gray-700"]) {
+  background-color: #efe2d1 !important;
+}
+
+/* Hover states on dark-mode rows, buttons, and cards */
+html:not(.dark) [class*="hover:bg-slate-950"]:hover,
+html:not(.dark) [class*="hover:bg-slate-900"]:hover,
+html:not(.dark) [class*="hover:bg-slate-800"]:hover,
+html:not(.dark) [class*="hover:bg-slate-700"]:hover,
+html:not(.dark) [class*="hover:bg-gray-800"]:hover,
+html:not(.dark) [class*="hover:bg-gray-900"]:hover,
+html:not(.dark) [class*="hover:bg-[#1e2d47]"]:hover,
+html:not(.dark) [class*="hover:bg-[#0c1322]"]:hover,
+html:not(.dark) [class*="hover:bg-[#141c2e]"]:hover,
+html:not(.dark) [class*="hover:bg-[#1a273f]"]:hover {
+  background-color: #efe2d1 !important;
+}
+
+/* Dark hex borders & dividers */
+html:not(.dark) [class*="border-[#1e2d47]"],
+html:not(.dark) [class*="border-[#0c1322]"],
+html:not(.dark) [class*="border-[#19243a]"],
+html:not(.dark) [class*="divide-[#1e2d47]"] > :not(:first-child) {
+  border-color: #e2d4c3 !important;
+}
+
+/* Dark borders -> warm subtle light borders */
+html:not(.dark) .border-slate-900,
+html:not(.dark) .border-slate-800,
+html:not(.dark) .border-slate-800\/80,
+html:not(.dark) .border-slate-800\/60,
+html:not(.dark) .border-slate-800\/50,
+html:not(.dark) .border-slate-700,
+html:not(.dark) .border-slate-700\/80,
+html:not(.dark) .border-slate-700\/50,
+html:not(.dark) .border-gray-800,
+html:not(.dark) .border-gray-700,
+html:not(.dark) .border-zinc-800,
+html:not(.dark) .border-zinc-700 {
+  border-color: #e2d4c3 !important;
+}
+
+html:not(.dark) .divide-slate-800 > :not(:first-child),
+html:not(.dark) .divide-slate-800\/60 > :not(:first-child),
+html:not(.dark) .divide-slate-700 > :not(:first-child),
+html:not(.dark) .divide-gray-800 > :not(:first-child) {
+  border-color: #e2d4c3 !important;
+}
+
+/* Light-on-dark text classes -> readable dark text on light surfaces */
+html:not(.dark) .text-white,
+html:not(.dark) .text-slate-50,
+html:not(.dark) .text-slate-100,
+html:not(.dark) .text-slate-200,
+html:not(.dark) .text-gray-50,
+html:not(.dark) .text-gray-100,
+html:not(.dark) .text-gray-200 {
+  color: #191919 !important;
+}
+
+html:not(.dark) .text-slate-300,
+html:not(.dark) .text-gray-300 {
+  color: #374151 !important;
+}
+
+html:not(.dark) .text-slate-400,
+html:not(.dark) .text-gray-400 {
+  color: #52525b !important;
+}
+
+html:not(.dark) .placeholder-slate-500::placeholder,
+html:not(.dark) .placeholder-slate-400::placeholder,
+html:not(.dark) .placeholder\:text-slate-500::placeholder,
+html:not(.dark) .placeholder\:text-slate-400::placeholder {
+  color: #6b7280 !important;
+}
+
+/* Preserve crisp white text inside solid colored buttons, badges, and avatars */
+html:not(.dark) .bg-primary,
+html:not(.dark) .bg-primary *,
+html:not(.dark) .bg-destructive,
+html:not(.dark) .bg-destructive *,
+html:not(.dark) .bg-blue-600,
+html:not(.dark) .bg-blue-600 *,
+html:not(.dark) .bg-blue-500,
+html:not(.dark) .bg-blue-500 *,
+html:not(.dark) .bg-indigo-600,
+html:not(.dark) .bg-indigo-600 *,
+html:not(.dark) .bg-purple-600,
+html:not(.dark) .bg-purple-600 *,
+html:not(.dark) .bg-emerald-600,
+html:not(.dark) .bg-emerald-600 *,
+html:not(.dark) .bg-green-600,
+html:not(.dark) .bg-green-600 *,
+html:not(.dark) .bg-red-600,
+html:not(.dark) .bg-red-600 *,
+html:not(.dark) .bg-rose-600,
+html:not(.dark) .bg-rose-600 *,
+html:not(.dark) .bg-amber-600,
+html:not(.dark) .bg-amber-600 *,
+html:not(.dark) .bg-orange-600,
+html:not(.dark) .bg-orange-600 *,
+html:not(.dark) .bg-cyan-600,
+html:not(.dark) .bg-cyan-600 *,
+html:not(.dark) .bg-teal-600,
+html:not(.dark) .bg-teal-600 *,
+html:not(.dark) .bg-\[\#CC0033\],
+html:not(.dark) .bg-\[\#CC0033\] * {
+  color: #ffffff !important;
+}
+
+/* Table headers in light mode */
+html:not(.dark) thead,
+html:not(.dark) thead tr {
+  background-color: #f6ede1 !important;
+  color: #191919 !important;
+}
+
+/* Form controls in light mode */
+html:not(.dark) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html:not(.dark) select,
+html:not(.dark) textarea {
+  background-color: #ffffff !important;
+  color: #191919 !important;
+  border-color: #d6c4ae !important;
+}
+
+/* Global native <select> alignment: consistent chevron spacing on every page */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 1rem 1rem;
+  padding-right: 2.25rem !important;
+}
+
+html:not(.dark) select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2352525b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
+}
+
+html.dark select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a1a1aa' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+/* Subtle pill/badge contrast in light mode */
+html:not(.dark) .text-emerald-400,
+html:not(.dark) .text-emerald-300 {
+  color: #047857 !important;
+}
+html:not(.dark) .text-blue-400,
+html:not(.dark) .text-blue-300 {
+  color: #1d4ed8 !important;
+}
+html:not(.dark) .text-amber-400,
+html:not(.dark) .text-amber-300,
+html:not(.dark) .text-yellow-400,
+html:not(.dark) .text-yellow-300 {
+  color: #b45309 !important;
+}
+html:not(.dark) .text-red-400,
+html:not(.dark) .text-red-300,
+html:not(.dark) .text-rose-400,
+html:not(.dark) .text-rose-300 {
+  color: #b91c1c !important;
+}
+html:not(.dark) .text-purple-400,
+html:not(.dark) .text-purple-300 {
+  color: #6d28d9 !important;
+}
+html:not(.dark) .text-cyan-400,
+html:not(.dark) .text-cyan-300 {
+  color: #0e7490 !important;
+}
