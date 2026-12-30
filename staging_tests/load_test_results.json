@@ -1,0 +1,137 @@
+[
+  {
+    "concurrency": 10,
+    "duration_s": 1.749360291985795,
+    "requests": 80,
+    "rps": 45.73100256505057,
+    "completed": 10,
+    "error_rate": 12.5,
+    "latency_mean_ms": 216.11234946467448,
+    "latency_p95_ms": 1124.1842090385035,
+    "latency_max_ms": 1394.1920408979058,
+    "pg_conns": 3,
+    "redis_mem": "1.74M",
+    "queue_depth": 21,
+    "containers": 9,
+    "stats": {
+      "examportal-staging-worker-1": {
+        "cpu": "0.25%",
+        "mem": "224.3MiB / 7.748GiB"
+      },
+      "examportal-staging-proxy-1": {
+        "cpu": "0.00%",
+        "mem": "11.33MiB / 7.748GiB"
+      },
+      "examportal-staging-backend-1": {
+        "cpu": "0.03%",
+        "mem": "140.7MiB / 7.748GiB"
+      },
+      "examportal-staging-beat-1": {
+        "cpu": "0.00%",
+        "mem": "66.91MiB / 7.748GiB"
+      },
+      "examportal-staging-frontend-1": {
+        "cpu": "0.00%",
+        "mem": "34.29MiB / 7.748GiB"
+      },
+      "examportal-staging-db-1": {
+        "cpu": "3.63%",
+        "mem": "30.13MiB / 7.748GiB"
+      },
+      "examportal-staging-redis-1": {
+        "cpu": "0.85%",
+        "mem": "10.93MiB / 7.748GiB"
+      }
+    }
+  },
+  {
+    "concurrency": 25,
+    "duration_s": 3.403006042004563,
+    "requests": 165,
+    "rps": 48.48654335706253,
+    "completed": 20,
+    "error_rate": 15.151515151515152,
+    "latency_mean_ms": 490.7172416569665,
+    "latency_p95_ms": 2474.8355000047013,
+    "latency_max_ms": 2776.1297499528155,
+    "pg_conns": 3,
+    "redis_mem": "1.73M",
+    "queue_depth": 61,
+    "containers": 9,
+    "stats": {
+      "examportal-staging-worker-1": {
+        "cpu": "0.03%",
+        "mem": "224.3MiB / 7.748GiB"
+      },
+      "examportal-staging-proxy-1": {
+        "cpu": "0.00%",
+        "mem": "12.17MiB / 7.748GiB"
+      },
+      "examportal-staging-backend-1": {
+        "cpu": "0.10%",
+        "mem": "142.2MiB / 7.748GiB"
+      },
+      "examportal-staging-beat-1": {
+        "cpu": "0.00%",
+        "mem": "66.91MiB / 7.748GiB"
+      },
+      "examportal-staging-frontend-1": {
+        "cpu": "0.00%",
+        "mem": "34.75MiB / 7.748GiB"
+      },
+      "examportal-staging-db-1": {
+        "cpu": "0.07%",
+        "mem": "30.24MiB / 7.748GiB"
+      },
+      "examportal-staging-redis-1": {
+        "cpu": "0.86%",
+        "mem": "10.83MiB / 7.748GiB"
+      }
+    }
+  },
+  {
+    "concurrency": 50,
+    "duration_s": 0.12133241700939834,
+    "requests": 50,
+    "rps": 412.0910242489196,
+    "completed": 0,
+    "error_rate": 100.0,
+    "latency_mean_ms": 73.48720930982381,
+    "latency_p95_ms": 90.62258398626,
+    "latency_max_ms": 92.87187503650784,
+    "pg_conns": 3,
+    "redis_mem": "1.77M",
+    "queue_depth": 62,
+    "containers": 9,
+    "stats": {
+      "examportal-staging-worker-1": {
+        "cpu": "0.30%",
+        "mem": "224.3MiB / 7.748GiB"
+      },
+      "examportal-staging-proxy-1": {
+        "cpu": "0.00%",
+        "mem": "12.61MiB / 7.748GiB"
+      },
+      "examportal-staging-backend-1": {
+        "cpu": "0.02%",
+        "mem": "141.8MiB / 7.748GiB"
+      },
+      "examportal-staging-beat-1": {
+        "cpu": "0.00%",
+        "mem": "68.65MiB / 7.748GiB"
+      },
+      "examportal-staging-frontend-1": {
+        "cpu": "0.03%",
+        "mem": "36.04MiB / 7.748GiB"
+      },
+      "examportal-staging-db-1": {
+        "cpu": "0.10%",
+        "mem": "30.32MiB / 7.748GiB"
+      },
+      "examportal-staging-redis-1": {
+        "cpu": "3.94%",
+        "mem": "10.71MiB / 7.748GiB"
+      }
+    }
+  }
+]

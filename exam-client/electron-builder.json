@@ -1,0 +1,39 @@
+{
+  "appId": "edu.institution.examclient",
+  "productName": "Institutional Exam Client",
+  "copyright": "Copyright © 2026 Examination Assessment Authority",
+  "afterPack": "scripts/afterPack.js",
+  "afterSign": "scripts/notarize.js",
+  "directories": {
+    "output": "release"
+  },
+  "protocols": [
+    {
+      "name": "Institutional Exam Client",
+      "schemes": ["examportal"]
+    }
+  ],
+  "files": [
+    "dist/**/*",
+    "dist-electron/**/*",
+    "dist-native/mac-assessment.node",
+    "!dist-native/mac-assessment-test.node",
+    "package.json"
+  ],
+  "mac": {
+    "category": "public.app-category.education",
+    "target": ["dmg", "zip"],
+    "hardenedRuntime": true,
+    "gatekeeperAssess": false,
+    "entitlements": "build/entitlements.mac.production.plist",
+    "entitlementsInherit": "build/entitlements.mac.inherit.plist"
+  },
+  "win": {
+    "target": ["nsis", "portable"],
+    "requestedExecutionLevel": "asInvoker"
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true
+  }
+}
