@@ -40,7 +40,15 @@ func main() {
     fmt.Println("42")
 }"""
         res = execute(language="go", code=code)
-        self.assertEqual(res.verdict, "accepted")
+        self.assertEqual(
+            res.verdict,
+            "accepted",
+            msg=(
+                f"verdict={res.verdict!r}, "
+                f"stderr={res.stderr!r}, "
+                f"compiler={res.compiler_output!r}"
+            ),
+        )
         self.assertEqual(res.stdout.strip(), "42")
 
     def test_02_go_wrong_answer(self):
