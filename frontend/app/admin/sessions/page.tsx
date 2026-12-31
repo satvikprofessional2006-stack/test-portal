@@ -61,6 +61,7 @@ export default function AdminLiveSessionsPage() {
   const [selectedExam, setSelectedExam] = useState<ExamCard | null>(null);
   const [statusTab, setStatusTab] = useState<"active" | "submitted" | "terminated" | "all">("active");
   const [search, setSearch] = useState("");
+  const [examSearch, setExamSearch] = useState("");
 
   // Reopen Modal
   const [reopenModalSession, setReopenModalSession] = useState<ActiveSession | null>(null);
@@ -271,6 +272,18 @@ export default function AdminLiveSessionsPage() {
         ))}
       </div>
 
+      {/* Search Exams */}
+      <div className="mb-4 relative">
+        <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <input
+          type="text"
+          value={examSearch}
+          onChange={(e) => setExamSearch(e.target.value)}
+          placeholder="Search exams by title or ID..."
+          className="w-full pl-10 pr-4 py-2.5 bg-[#131c2e] border border-[#1e2d47] rounded-xl text-sm text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-blue-500/50 transition-colors"
+        />
+      </div>
+
       {/* Exam Cards */}
       {loading ? (
         <div className="space-y-3">{[...Array(3)].map((_, i) => <div key={i} className="h-28 rounded-2xl skeleton" />)}</div>
@@ -282,7 +295,16 @@ export default function AdminLiveSessionsPage() {
         </div>
       ) : (
         <div className="space-y-3">
-          {examCards.map((exam) => (
+          {examCards
+            .filter((exam) => {
+              const q = examSearch.trim().toLowerCase();
+              if (!q) return true;
+              return (
+                exam.exam_title.toLowerCase().includes(q) ||
+                String(exam.exam_id).includes(q)
+              );
+            })
+            .map((exam) => (
             <button
               key={exam.exam_id}
               onClick={() => { setSelectedExam(exam); setStatusTab("active"); setSearch(""); }}
@@ -515,11 +537,12 @@ export default function AdminLiveSessionsPage() {
                       {/* Strikes */}
                       <td className="px-5 py-3.5">
                         <span className={`px-2 py-0.5 rounded text-[11px] font-bold font-mono border inline-block ${
-                          (session.violation_count || 0) === 0 ? "bg-emerald-950/40 border-emerald-800/40 text-emerald-400"
-                          : (session.violation_count || 0) >= (session.max_violations || 5) ? "bg-red-950/60 border-red-800 text-red-400 animate-pulse"
+                          session.max_violations === 0 ? "bg-emerald-950/40 border-emerald-800/40 text-emerald-400"
+                          : (session.violation_count || 0) === 0 ? "bg-emerald-950/40 border-emerald-800/40 text-emerald-400"
+                          : (session.violation_count || 0) >= (session.max_violations ?? 5) ? "bg-red-950/60 border-red-800 text-red-400 animate-pulse"
                           : "bg-amber-950/40 border-amber-800/40 text-amber-400"
                         }`}>
-                          {session.violation_count || 0}/{session.max_violations || 5}
+                          {session.max_violations === 0 ? "No limit" : `${session.violation_count || 0}/${session.max_violations ?? 5}`}
                         </span>
                         {session.is_flagged && (
                           <p className="text-[10px] text-red-400 font-semibold mt-1 flex items-center gap-1">
