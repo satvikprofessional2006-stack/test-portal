@@ -9,7 +9,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   LayoutDashboard, BookOpen, Users, Activity,
   Shield, BarChart3, LogOut, ChevronRight, GraduationCap, FileText, UserCog, Award, ClipboardCheck,
-  FileSearch, MessageSquare
+  FileSearch, MessageSquare, PanelLeftClose, PanelLeftOpen
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -87,6 +87,22 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       return;
     }
   }, [user, hasHydrated, pathname, router]);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("admin_sidebar_open");
+      if (saved === "false") setSidebarOpen(false);
+    } catch {}
+  }, []);
+
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const toggleSidebar = () => {
+    setSidebarOpen((prev) => {
+      const next = !prev;
+      try { localStorage.setItem("admin_sidebar_open", String(next)); } catch {}
+      return next;
+    });
+  };
 
   useEffect(() => {
     const tick = () =>
@@ -183,12 +199,26 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
       {/* ── Main Body with Sidebar ── */}
       <div className="flex flex-col md:flex-row flex-1 overflow-hidden min-h-0">
-        {/* Desktop Sidebar (copied from automatic-print-system Sidebar.tsx) */}
-        <aside className="hidden md:flex w-56 shrink-0 flex-col bg-card/30 backdrop-blur-md border-r border-border/60 select-none h-full overflow-hidden">
+        {/* Desktop Sidebar (collapsible) */}
+        <aside className={cn(
+          "hidden md:flex shrink-0 flex-col bg-card/30 backdrop-blur-md border-r border-border/60 select-none h-full overflow-hidden transition-all duration-200",
+          sidebarOpen ? "w-56" : "w-0 border-r-0"
+        )}>
           <nav className="flex flex-col gap-1 p-3 flex-1 overflow-y-auto min-h-0">
-            <p className="px-2 pt-2 pb-2 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">
-              Navigation
-            </p>
+            <div className="flex items-center justify-between px-2 pt-1 pb-2">
+              <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">
+                Navigation
+              </p>
+              <button
+                type="button"
+                onClick={toggleSidebar}
+                title="Collapse navigation"
+                aria-label="Collapse navigation"
+                className="h-6 w-6 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <PanelLeftClose className="h-3.5 w-3.5" />
+              </button>
+            </div>
             {activeNavItems.map(({ href, icon: Icon, label }) => {
               const isPaperRoot = href === "/admin/papers";
               const active = isPaperRoot
@@ -227,6 +257,19 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </p>
           </div>
         </aside>
+
+        {/* Floating Expand Tab when sidebar is collapsed */}
+        {!sidebarOpen && (
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            title="Expand navigation"
+            aria-label="Expand navigation"
+            className="hidden md:flex fixed left-0 top-[72px] z-30 h-9 w-7 items-center justify-center rounded-r-xl border border-l-0 border-slate-300/80 bg-white/95 backdrop-blur-md text-slate-600 hover:text-slate-900 shadow-sm transition-colors cursor-pointer"
+          >
+            <PanelLeftOpen className="h-3.5 w-3.5" />
+          </button>
+        )}
 
         {/* Content Area */}
         <main className="flex-1 overflow-y-auto p-4 md:p-8 min-h-0 bg-background">
