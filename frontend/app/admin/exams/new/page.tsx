@@ -48,6 +48,7 @@ function NewExamContent() {
   ]);
   const [passingScore, setPassingScore] = useState(40);
   const [maxViolations, setMaxViolations] = useState(5);
+  const [strikeLimitEnabled, setStrikeLimitEnabled] = useState(true);
   const [earlyLoginMinutes, setEarlyLoginMinutes] = useState(30);
   const [isPublished, setIsPublished] = useState(false);
 
@@ -155,7 +156,7 @@ function NewExamContent() {
         duration_seconds: durationSeconds,
         allowed_languages: allowedLanguages,
         passing_score: passingScore,
-        max_violations: maxViolations,
+        max_violations: strikeLimitEnabled ? maxViolations : 0,
         early_login_minutes: earlyLoginMinutes,
         is_published: selectedPaper ? isPublished : false,
       };
@@ -403,20 +404,49 @@ function NewExamContent() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Max Allowed Violations
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={50}
-                value={maxViolations}
-                onChange={(e) => setMaxViolations(parseInt(e.target.value) || 5)}
-                className="w-full px-3.5 py-2.5 bg-[#0c1322] border border-[#1e2d47] rounded-xl text-sm text-slate-200 focus:outline-none focus:border-blue-500/50"
-              />
-              <p className="text-[11px] text-slate-500 mt-1">
-                Strikes trigger auto-submission and flag candidate
-              </p>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-semibold text-slate-300">
+                  Strike Limit (Max Violations)
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setStrikeLimitEnabled((prev) => !prev)}
+                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                    strikeLimitEnabled ? "bg-blue-600" : "bg-slate-700"
+                  }`}
+                  role="switch"
+                  aria-checked={strikeLimitEnabled}
+                  aria-label="Enable strike limit"
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                      strikeLimitEnabled ? "translate-x-4" : "translate-x-0"
+                    }`}
+                  />
+                </button>
+              </div>
+              {strikeLimitEnabled ? (
+                <>
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={maxViolations}
+                    onChange={(e) => {
+                      const v = parseInt(e.target.value, 10);
+                      setMaxViolations(Number.isNaN(v) ? 5 : Math.max(1, Math.min(50, v)));
+                    }}
+                    className="w-full px-3.5 py-2.5 bg-[#0c1322] border border-[#1e2d47] rounded-xl text-sm text-slate-200 focus:outline-none focus:border-blue-500/50"
+                  />
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Strikes trigger auto-submission and flag candidate.
+                  </p>
+                </>
+              ) : (
+                <p className="text-[11px] text-emerald-400 px-3 py-2.5 rounded-xl bg-emerald-950/30 border border-emerald-800/40">
+                  No strike limit — students will not be auto-submitted for violations.
+                </p>
+              )}
             </div>
           </div>
         </div>

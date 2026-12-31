@@ -128,7 +128,8 @@ class LogSecurityEventView(APIView):
             payload = {"raw": str(payload)}
 
         exam = session.enrollment.exam
-        max_violations = getattr(exam, "max_violations", 5) or 5
+        raw_max_violations = getattr(exam, "max_violations", 5)
+        max_violations = 5 if raw_max_violations is None else raw_max_violations
         is_violation = event_type in COUNTED_VIOLATIONS
 
         with transaction.atomic():
@@ -156,7 +157,7 @@ class LogSecurityEventView(APIView):
                 locked_session.refresh_from_db(fields=["violation_count"])
 
             current_violations = locked_session.violation_count
-            max_reached = current_violations >= max_violations
+            max_reached = max_violations > 0 and current_violations >= max_violations
 
             # Log the security event
             SecurityEvent.log(
@@ -199,7 +200,11 @@ class LogSecurityEventView(APIView):
             "max_violations": max_violations,
             "max_violations_reached": False,
             "is_violation": is_violation,
-            "message": f"Security event recorded. Strike {current_violations} of {max_violations}." if is_violation else "Event recorded.",
+            "message": (
+                f"Security event recorded. Strike {current_violations} of {max_violations}."
+                if (is_violation and max_violations > 0)
+                else "Event recorded."
+            ),
         }, status=status.HTTP_201_CREATED)
 
 

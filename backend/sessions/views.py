@@ -1692,7 +1692,7 @@ class AdminActiveSessionsView(APIView):
                 "disconnected_at": s.disconnected_at.isoformat() if s.disconnected_at else None,
                 "lockdown_status": s.lockdown_status,
                 "violation_count": s.violation_count,
-                "max_violations": getattr(s.enrollment.exam, "max_violations", 5) or 5,
+                "max_violations": 5 if getattr(s.enrollment.exam, "max_violations", None) is None else s.enrollment.exam.max_violations,
                 "is_flagged": s.is_flagged,
                 "flag_reason": s.flag_reason,
                 "status": s.status,

@@ -184,6 +184,7 @@ export default function ExamDetailPage({ params }: { params: Promise<{ examId: s
   ]);
   const [editPassingScore, setEditPassingScore] = useState<number>(40);
   const [editMaxViolations, setEditMaxViolations] = useState(5);
+  const [editStrikeLimitEnabled, setEditStrikeLimitEnabled] = useState(true);
   const [editEarlyLoginMinutes, setEditEarlyLoginMinutes] = useState<number>(30);
   const [editDisconnectGraceSeconds, setEditDisconnectGraceSeconds] = useState<number>(300);
   const [editAllowStudentRecovery, setEditAllowStudentRecovery] = useState<boolean>(true);
@@ -228,7 +229,9 @@ export default function ExamDetailPage({ params }: { params: Promise<{ examId: s
           ? Number(current.passing_score)
           : 40
       );
-      setEditMaxViolations(current.max_violations ?? 5);
+      const mv = current.max_violations ?? 5;
+      setEditStrikeLimitEnabled(mv > 0);
+      setEditMaxViolations(mv > 0 ? mv : 5);
       setEditEarlyLoginMinutes(current.early_login_minutes ?? 30);
       setEditDisconnectGraceSeconds(current.disconnect_grace_seconds ?? 300);
       setEditAllowStudentRecovery(current.allow_student_recovery ?? true);
@@ -517,7 +520,7 @@ export default function ExamDetailPage({ params }: { params: Promise<{ examId: s
         duration_seconds: durationSeconds,
         allowed_languages: editAllowedLanguages,
         passing_score: editPassingScore,
-        max_violations: editMaxViolations,
+        max_violations: editStrikeLimitEnabled ? editMaxViolations : 0,
         early_login_minutes: editEarlyLoginMinutes,
         disconnect_grace_seconds: editDisconnectGraceSeconds,
         allow_student_recovery: editAllowStudentRecovery,
@@ -1462,22 +1465,51 @@ export default function ExamDetailPage({ params }: { params: Promise<{ examId: s
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5 flex items-center gap-1.5">
-                  <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
-                  Maximum Allowed Violations (Strikes)
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={20}
-                  required
-                  value={editMaxViolations}
-                  onChange={(e) => setEditMaxViolations(parseInt(e.target.value) || 5)}
-                  className="w-full px-3.5 py-2.5 bg-[#0c1322] border border-[#1e2d47] rounded-xl text-xs text-slate-200 focus:outline-none focus:border-blue-500/50"
-                />
-                <p className="text-[11px] text-slate-500 mt-1">
-                  Candidate session will auto-submit and flag when strikes reach this limit.
-                </p>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-medium text-slate-300 flex items-center gap-1.5">
+                    <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
+                    Maximum Allowed Violations (Strikes)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setEditStrikeLimitEnabled((prev) => !prev)}
+                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                      editStrikeLimitEnabled ? "bg-blue-600" : "bg-slate-700"
+                    }`}
+                    role="switch"
+                    aria-checked={editStrikeLimitEnabled}
+                    aria-label="Enable strike limit"
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                        editStrikeLimitEnabled ? "translate-x-4" : "translate-x-0"
+                      }`}
+                    />
+                  </button>
+                </div>
+                {editStrikeLimitEnabled ? (
+                  <>
+                    <input
+                      type="number"
+                      min={1}
+                      max={50}
+                      required
+                      value={editMaxViolations}
+                      onChange={(e) => {
+                        const v = parseInt(e.target.value, 10);
+                        setEditMaxViolations(Number.isNaN(v) ? 5 : Math.max(1, Math.min(50, v)));
+                      }}
+                      className="w-full px-3.5 py-2.5 bg-[#0c1322] border border-[#1e2d47] rounded-xl text-xs text-slate-200 focus:outline-none focus:border-blue-500/50"
+                    />
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Candidate session auto-submits and flags at this limit.
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-[11px] text-emerald-400 px-3 py-2.5 rounded-xl bg-emerald-950/30 border border-emerald-800/40">
+                    No strike limit — students will not be auto-submitted for violations.
+                  </p>
+                )}
               </div>
 
               <div>
