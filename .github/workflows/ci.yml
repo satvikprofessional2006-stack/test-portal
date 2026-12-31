@@ -56,13 +56,14 @@ jobs:
               'tests.test_parallel_judge',
               'tests.test_scaffold_and_multifile_submission',
               'tests.test_concurrency_invariants',
+              'tests.test_sandbox_filesystem_isolation',
           }
           all_modules = sorted(
               'tests.' + os.path.splitext(os.path.basename(p))[0]
               for p in glob.glob('tests/test_*.py')
           )
           unit_modules = [m for m in all_modules if m not in docker_modules]
-          print(f'Running {len(unit_modules)} unit/API test modules (6 Docker modules run in backend-sandbox).')
+          print(f'Running {len(unit_modules)} unit/API test modules (7 Docker modules run in backend-sandbox).')
           sys.exit(subprocess.call([sys.executable, 'manage.py', 'test', '-v0', *unit_modules]))
           "
 
@@ -102,7 +103,8 @@ jobs:
             tests.test_secure_execution \
             tests.test_parallel_judge \
             tests.test_scaffold_and_multifile_submission \
-            tests.test_concurrency_invariants
+            tests.test_concurrency_invariants \
+            tests.test_sandbox_filesystem_isolation
 
   frontend:
     name: Frontend (typecheck & production build)

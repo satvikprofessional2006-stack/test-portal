@@ -176,15 +176,14 @@ def execute_in_docker(
         mem_mb = max(mem_mb, 768)
     pids_limit = 128 if language in ("go", "golang") else 64
     out_limit = settings.EXECUTION_OUTPUT_LIMIT_BYTES
+    host_uid = os.getuid()
+    host_gid = os.getgid()
+    sandbox_uid = 1000 if host_uid == 0 else host_uid
+    sandbox_gid = 1000 if host_uid == 0 else host_gid
     workdir = tempfile.mkdtemp(prefix="docker_sandbox_")
-    try:
-        os.chown(workdir, 1000, 1000)
-    except Exception:
-        pass
-    try:
-        os.chmod(workdir, 0o700)
-    except Exception:
-        pass
+    if host_uid == 0:
+        os.chown(workdir, sandbox_uid, sandbox_gid)
+    os.chmod(workdir, 0o700)
     container_name = f"examportal_sandbox_{uuid.uuid4().hex[:12]}"
     try:
         # Write source code
@@ -192,21 +191,16 @@ def execute_in_docker(
         source_path = os.path.join(workdir, filename + ext)
         with open(source_path, "w", encoding="utf-8") as f:
             f.write(code)
-        try:
-            os.chown(source_path, 1000, 1000)
-        except Exception:
-            pass
-        try:
-            os.chmod(source_path, 0o600)
-        except Exception:
-            pass
+        if host_uid == 0:
+            os.chown(source_path, sandbox_uid, sandbox_gid)
+        os.chmod(source_path, 0o600)
 
         # Build Docker command
         docker_cmd = [
             docker_bin, "run", "--rm", "-i",
             "--name", container_name,
             "--network", "none",
-            "--user", "1000:1000",
+            "--user", f"{sandbox_uid}:{sandbox_gid}",
             "--security-opt", "no-new-privileges",
             "--cpus", "1.0",
             f"--memory={mem_mb}m",
