@@ -129,7 +129,11 @@ class Program {
     }
 }"""
         res = execute(language="csharp", code=code)
-        self.assertEqual(res.verdict, "accepted")
+        self.assertEqual(
+            res.verdict,
+            "accepted",
+            msg=f"verdict={res.verdict!r}, stderr={res.stderr!r}, compiler={res.compiler_output!r}",
+        )
         self.assertEqual(res.stdout.strip(), "42")
 
     def test_12_csharp_wrong_answer(self):
@@ -141,7 +145,11 @@ class Program {
 }"""
         tc = [{"id": 1, "input_data": "", "expected_output": "42", "is_hidden": False}]
         results = judge(language="csharp", code=code, test_cases=tc)
-        self.assertEqual(results[0]["verdict"], "wrong_answer")
+        self.assertEqual(
+            results[0]["verdict"],
+            "wrong_answer",
+            msg=f"verdict={results[0].get('verdict')!r}, stderr={results[0].get('stderr')!r}, compiler={results[0].get('compiler_output')!r}",
+        )
 
     def test_13_csharp_compile_error(self):
         code = """using System;
@@ -162,7 +170,11 @@ class Program {
     }
 }"""
         res = execute(language="csharp", code=code)
-        self.assertEqual(res.verdict, "runtime_error")
+        self.assertEqual(
+            res.verdict,
+            "runtime_error",
+            msg=f"verdict={res.verdict!r}, stderr={res.stderr!r}, compiler={res.compiler_output!r}",
+        )
 
     def test_15_csharp_timeout(self):
         code = """using System;
@@ -172,7 +184,11 @@ class Program {
     }
 }"""
         res = execute(language="csharp", code=code, time_limit_ms=1000)
-        self.assertEqual(res.verdict, "tle")
+        self.assertEqual(
+            res.verdict,
+            "tle",
+            msg=f"verdict={res.verdict!r}, stderr={res.stderr!r}, compiler={res.compiler_output!r}",
+        )
 
     # ── KOTLIN TESTS ─────────────────────────────────────────────────────────
 
