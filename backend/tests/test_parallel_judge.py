@@ -132,7 +132,7 @@ class ParallelJudgeBackendTests(TransactionTestCase):
         """Running multiple test cases concurrently must take less wall time than sequential sum."""
         code = """import time, sys
 line = sys.stdin.read().strip()
-time.sleep(0.15)
+time.sleep(0.40)
 print(line)
 """
         test_cases = [
@@ -149,12 +149,12 @@ print(line)
         )
         duration = time.perf_counter() - start
 
-        # 3 tests each sleeping 150ms sequentially would take >= 450ms.
-        # Concurrently with 3 workers, it should take ~200-350ms.
+        # 3 tests each sleeping 400ms sequentially would take >= 1.20s (+ container startup).
+        # Concurrently with 3 workers, it should complete well under 1.00s even on shared CI runners.
         self.assertEqual(len(results), 3)
         for r in results:
             self.assertEqual(r["verdict"], "accepted")
-        self.assertLess(duration, 0.45, f"Expected parallel speedup (<0.45s), took {duration:.3f}s")
+        self.assertLess(duration, 1.00, f"Expected parallel speedup (<1.00s), took {duration:.3f}s")
 
     def test_03_out_of_order_completion_callback(self):
         """Test cases completing in out-of-order sequence trigger callback in real arrival order."""

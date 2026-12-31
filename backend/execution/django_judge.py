@@ -247,10 +247,15 @@ def execute_django(
                 )
 
             container_name = f"django_sandbox_{uuid.uuid4().hex[:12]}"
+            host_uid = os.getuid()
+            host_gid = os.getgid()
+            sandbox_uid = 1000 if host_uid == 0 else host_uid
+            sandbox_gid = 1000 if host_uid == 0 else host_gid
             docker_cmd = [
                 docker_bin, "run", "--rm", "-i",
                 "--name", container_name,
                 "--network", "none",
+                "--user", f"{sandbox_uid}:{sandbox_gid}",
                 "--security-opt", "no-new-privileges",
                 "--cpus", "1.5",
                 f"--memory={memory_limit_mb}m",
