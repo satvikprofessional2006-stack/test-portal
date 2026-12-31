@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   backend:
-    name: Backend (checks, migrations & tests)
+    name: Backend (checks, migrations & unit tests)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -24,6 +24,7 @@ jobs:
       DJANGO_SETTINGS_MODULE: config.settings_local
       SECRET_KEY: ci-only-non-production-secret-key
       DEBUG: "true"
+      EXECUTION_BACKEND: "subprocess"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -44,8 +45,64 @@ jobs:
       - name: Verify no missing migrations
         run: python manage.py makemigrations --check --dry-run
 
-      - name: Run backend test suite
-        run: python manage.py test -v0
+      - name: Run backend unit and API test suite
+        run: |
+          python -c "
+          import glob, os, subprocess, sys
+          docker_modules = {
+              'tests.test_expanded_language_judge',
+              'tests.test_mysql_judge',
+              'tests.test_secure_execution',
+              'tests.test_parallel_judge',
+              'tests.test_scaffold_and_multifile_submission',
+              'tests.test_concurrency_invariants',
+          }
+          all_modules = sorted(
+              'tests.' + os.path.splitext(os.path.basename(p))[0]
+              for p in glob.glob('tests/test_*.py')
+          )
+          unit_modules = [m for m in all_modules if m not in docker_modules]
+          print(f'Running {len(unit_modules)} unit/API test modules (6 Docker modules run in backend-sandbox).')
+          sys.exit(subprocess.call([sys.executable, 'manage.py', 'test', '-v0', *unit_modules]))
+          "
+
+  backend-sandbox:
+    name: Backend (Docker sandbox integration tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DJANGO_SETTINGS_MODULE: config.settings_local
+      SECRET_KEY: ci-only-non-production-secret-key
+      DEBUG: "true"
+      EXECUTION_BACKEND: "docker"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: pip install -r requirements.txt
+
+      - name: Build custom sandbox images and pull standard runtimes
+        run: ./execution/docker/build-images.sh --pull-standard
+
+      - name: Run Docker sandbox integration test suite
+        run: |
+          python manage.py test -v0 \
+            tests.test_expanded_language_judge \
+            tests.test_mysql_judge \
+            tests.test_secure_execution \
+            tests.test_parallel_judge \
+            tests.test_scaffold_and_multifile_submission \
+            tests.test_concurrency_invariants
 
   frontend:
     name: Frontend (typecheck & production build)

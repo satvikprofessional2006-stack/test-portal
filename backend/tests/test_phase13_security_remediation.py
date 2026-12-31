@@ -165,7 +165,7 @@ class Phase13SecurityRemediationTests(TestCase):
 
     def test_judge01_subprocess_rejected_in_production(self):
         """Subprocess backend is strictly rejected when ENVIRONMENT=production."""
-        with override_settings(ENVIRONMENT="production"):
+        with override_settings(ENVIRONMENT="production", EXECUTION_BACKEND="subprocess"):
             res = execute(language="python", code="print(1+1)", stdin="")
             self.assertEqual(res.verdict, "internal_error")
             self.assertIn("disabled in production", res.stderr.lower())
