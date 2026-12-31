@@ -1,0 +1,13 @@
+FROM mcr.microsoft.com/dotnet/sdk:8.0-alpine
+ENV DOTNET_CLI_HOME=/opt/dotnet \
+    NUGET_PACKAGES=/opt/nuget/packages \
+    DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1 \
+    DOTNET_CLI_TELEMETRY_OPTOUT=1 \
+    DOTNET_NOLOGO=1
+# Pre-create and restore a net8 console template so all nuget packages and assets are pre-cached offline
+RUN mkdir -p /app_template /opt/nuget/packages /opt/dotnet && \
+    cd /app_template && \
+    dotnet new console -o . && \
+    dotnet build && \
+    chmod -R a+rX /app_template /opt/nuget/packages /opt/dotnet
+WORKDIR /sandbox

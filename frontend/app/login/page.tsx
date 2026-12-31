@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useAuthStore } from "@/lib/store";
 import { authApi } from "@/lib/api";
 import toast from "react-hot-toast";
@@ -21,9 +22,9 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email.trim() || !password) {
+  const executeLogin = async (loginEmail: string, loginPass: string) => {
+    const trimmedEmail = loginEmail.trim().toLowerCase();
+    if (!trimmedEmail || !loginPass) {
       setError("Please enter both email and password.");
       return;
     }
@@ -31,7 +32,7 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      const res = await authApi.login(email.trim().toLowerCase(), password);
+      const res = await authApi.login(trimmedEmail, loginPass);
       const data = res.data;
 
       setAuth(
@@ -40,15 +41,28 @@ export default function LoginPage() {
           email: data.email,
           full_name: data.full_name,
           role: data.role,
+          must_change_password: data.must_change_password,
+          internal_id: data.internal_id,
+          enrollment_id: data.enrollment_id,
         },
         data.access,
         data.refresh
       );
 
+      if (data.must_change_password) {
+        toast("Password change required. Please set a new permanent password.", { icon: "🔒" });
+        router.push("/change-password");
+        return;
+      }
+
       toast.success(`Welcome back, ${data.full_name}!`);
 
       if (data.role === "admin") {
         router.push("/admin/dashboard");
+      } else if (data.role === "faculty") {
+        router.push("/admin/papers");
+      } else if (data.role === "proctor") {
+        router.push("/admin/sessions");
       } else {
         router.push("/student/exams");
       }
@@ -56,6 +70,7 @@ export default function LoginPage() {
       const errDetail =
         err.response?.data?.errors?.detail ||
         err.response?.data?.errors?.non_field_errors?.[0] ||
+        err.response?.data?.detail ||
         "Invalid email or password. Please try again.";
       setError(errDetail);
       toast.error(errDetail);
@@ -64,10 +79,15 @@ export default function LoginPage() {
     }
   };
 
-  const handleQuickLogin = (demoEmail: string, demoPass: string) => {
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await executeLogin(email, password);
+  };
+
+  const handleQuickLogin = async (demoEmail: string, demoPass: string) => {
     setEmail(demoEmail);
     setPassword(demoPass);
-    setError("");
+    await executeLogin(demoEmail, demoPass);
   };
 
   return (
@@ -170,9 +190,17 @@ export default function LoginPage() {
 
             {/* Password */}
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-foreground/80 block">
-                Password
-              </label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-foreground/80 block">
+                  Password
+                </label>
+                <Link
+                  href="/forgot-password"
+                  className="text-xs font-medium text-primary hover:underline hover:text-primary/90 transition-colors"
+                >
+                  Forgot password?
+                </Link>
+              </div>
               <div className="relative">
                 <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground/60 pointer-events-none" />
                 <input
@@ -225,14 +253,15 @@ export default function LoginPage() {
             <p className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground/70">
               Quick Test Logins
             </p>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
+                disabled={loading}
                 onClick={() => handleQuickLogin("admin@college.edu", "Admin@12345")}
-                className="p-2.5 rounded-xl border border-border/70 bg-card/60 hover:bg-primary/10 hover:border-primary/50 text-left transition-all cursor-pointer group"
+                className="p-2.5 rounded-xl border border-border/70 bg-card/60 hover:bg-primary/10 hover:border-primary/50 text-left transition-all cursor-pointer group disabled:opacity-60"
               >
                 <div className="flex items-center gap-1.5 text-xs font-bold text-foreground group-hover:text-primary">
-                  <Laptop2 className="h-3.5 w-3.5 text-primary" /> Admin Portal
+                  <Laptop2 className="h-3.5 w-3.5 text-primary" /> Admin
                 </div>
                 <p className="text-[10px] text-muted-foreground mt-0.5 truncate font-mono">
                   admin@college.edu
@@ -241,11 +270,26 @@ export default function LoginPage() {
 
               <button
                 type="button"
-                onClick={() => handleQuickLogin("student1@college.edu", "Student@12345")}
-                className="p-2.5 rounded-xl border border-border/70 bg-card/60 hover:bg-primary/10 hover:border-primary/50 text-left transition-all cursor-pointer group"
+                disabled={loading}
+                onClick={() => handleQuickLogin("faculty@college.edu", "Faculty@12345")}
+                className="p-2.5 rounded-xl border border-border/70 bg-card/60 hover:bg-primary/10 hover:border-primary/50 text-left transition-all cursor-pointer group disabled:opacity-60"
               >
                 <div className="flex items-center gap-1.5 text-xs font-bold text-foreground group-hover:text-primary">
-                  <GraduationCap className="h-3.5 w-3.5 text-primary" /> Student Portal
+                  <User className="h-3.5 w-3.5 text-primary" /> Faculty
+                </div>
+                <p className="text-[10px] text-muted-foreground mt-0.5 truncate font-mono">
+                  faculty@college.edu
+                </p>
+              </button>
+
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => handleQuickLogin("student1@college.edu", "Student@12345")}
+                className="p-2.5 rounded-xl border border-border/70 bg-card/60 hover:bg-primary/10 hover:border-primary/50 text-left transition-all cursor-pointer group disabled:opacity-60"
+              >
+                <div className="flex items-center gap-1.5 text-xs font-bold text-foreground group-hover:text-primary">
+                  <GraduationCap className="h-3.5 w-3.5 text-primary" /> Student
                 </div>
                 <p className="text-[10px] text-muted-foreground mt-0.5 truncate font-mono">
                   student1@college.edu

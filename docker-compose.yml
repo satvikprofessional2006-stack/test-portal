@@ -1,90 +1,215 @@
-version: "3.9"
+x-default-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
 
 services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
     environment:
-      POSTGRES_DB: examportal
-      POSTGRES_USER: examportal
-      POSTGRES_PASSWORD: examportal
+      POSTGRES_DB: ${DB_NAME:-examportal}
+      POSTGRES_USER: ${DB_USER:-examportal}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
     volumes:
       - postgres_data:/var/lib/postgresql/data
-    ports:
-      - "5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U examportal"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-examportal} -d $${POSTGRES_DB:-examportal}"]
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      - data_net
 
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    ports:
-      - "6379:6379"
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+    volumes:
+      - redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      - data_net
 
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
     restart: unless-stopped
-    env_file: ./backend/.env
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+    ports:
+      - "127.0.0.1:8000:8000"
+    env_file:
+      - ./backend/.env
     environment:
       DB_HOST: db
-      REDIS_URL: redis://redis:6379/0
-      CELERY_BROKER_URL: redis://redis:6379/0
-      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      DB_NAME: ${DB_NAME:-examportal}
+      DB_USER: ${DB_USER:-examportal}
+      DB_PASSWORD: ${DB_PASSWORD}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://redis:6379/0}
+      CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://redis:6379/1}
+      GUNICORN_WORKERS: ${GUNICORN_WORKERS:-4}
+      GUNICORN_TIMEOUT: ${GUNICORN_TIMEOUT:-120}
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_healthy
-    ports:
-      - "8000:8000"
-    volumes:
-      - ./backend:/app
     command: >
       sh -c "python manage.py migrate &&
-             gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 4"
+             gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers $${GUNICORN_WORKERS:-4} --timeout $${GUNICORN_TIMEOUT:-120} --access-logfile - --error-logfile -"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')\" || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - edge_net
+      - data_net
 
   worker:
     build:
       context: ./backend
       dockerfile: Dockerfile
     restart: unless-stopped
-    env_file: ./backend/.env
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+    env_file:
+      - ./backend/.env
     environment:
       DB_HOST: db
-      REDIS_URL: redis://redis:6379/0
-      CELERY_BROKER_URL: redis://redis:6379/0
-      CELERY_RESULT_BACKEND: redis://redis:6379/1
-      EXECUTION_BACKEND: subprocess
+      DB_NAME: ${DB_NAME:-examportal}
+      DB_USER: ${DB_USER:-examportal}
+      DB_PASSWORD: ${DB_PASSWORD}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://redis:6379/0}
+      CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://redis:6379/1}
+      EXECUTION_BACKEND: ${EXECUTION_BACKEND:-docker}
+      CELERY_CONCURRENCY: ${CELERY_CONCURRENCY:-4}
+      TMPDIR: /tmp/examportal_sandbox
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_healthy
     volumes:
-      - ./backend:/app
-    command: celery -A config.celery worker --loglevel=info --concurrency=4 -Q execution,default
+      # Docker socket access is strictly restricted to the worker service for running isolated student sandbox containers
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /tmp/examportal_sandbox:/tmp/examportal_sandbox
+    command: celery -A config.celery worker --loglevel=info --concurrency=${CELERY_CONCURRENCY:-4} -Q execution,default
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A config.celery inspect ping -d celery@$$HOSTNAME || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    networks:
+      - data_net
+
+  beat:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
+    env_file:
+      - ./backend/.env
+    environment:
+      DB_HOST: db
+      DB_NAME: ${DB_NAME:-examportal}
+      DB_USER: ${DB_USER:-examportal}
+      DB_PASSWORD: ${DB_PASSWORD}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://redis:6379/0}
+      CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://redis:6379/1}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: celery -A config.celery beat --loglevel=info
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import glob,os,sys; skip={os.getpid(),os.getppid()}; ok=any((a:=open(p,'rb').read().split(b'\\x00')) and any(x.endswith(b'/celery') or x == b'celery' for x in a[:2]) and b'beat' in a and b'-c' not in a for p in glob.glob('/proc/[0-9]*/cmdline') if int(p.split('/')[2]) not in skip); sys.exit(0 if ok else 1)\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks:
+      - data_net
 
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: /api/v1
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
     environment:
-      NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api/v1}
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000 || node -e \"require('http').get('http://localhost:3000', (r) => {process.exit(r.statusCode < 400 ? 0 : 1)})\""]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - edge_net
+
+  proxy:
+    build:
+      context: ./nginx
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    logging: *default-logging
     ports:
+      - "80:80"
+      - "443:443"
       - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    networks:
+      - edge_net
 
 volumes:
   postgres_data:
+  redis_data:
+
+networks:
+  edge_net:
+    driver: bridge
+  data_net:
+    driver: bridge
+    internal: true

@@ -8,35 +8,85 @@ import { authApi } from "@/lib/api";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   LayoutDashboard, BookOpen, Users, Activity,
-  Shield, BarChart3, LogOut, ChevronRight
+  Shield, BarChart3, LogOut, ChevronRight, GraduationCap, FileText, UserCog, Award, ClipboardCheck,
+  FileSearch, MessageSquare
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
   { href: "/admin/dashboard", icon: LayoutDashboard, label: "Dashboard" },
-  { href: "/admin/exams", icon: BookOpen, label: "Exams" },
+  { href: "/admin/users", icon: UserCog, label: "Identity & Accounts" },
+  { href: "/admin/faculty", icon: Award, label: "Faculty Directory" },
   { href: "/admin/students", icon: Users, label: "Students Roster" },
+  { href: "/admin/academic", icon: GraduationCap, label: "Academic Hierarchy" },
+  { href: "/admin/papers", icon: FileText, label: "Question Papers" },
+  { href: "/admin/exams", icon: BookOpen, label: "Exams" },
   { href: "/admin/sessions", icon: Activity, label: "Live Sessions" },
   { href: "/admin/submissions", icon: BarChart3, label: "Submissions" },
   { href: "/admin/security", icon: Shield, label: "Security Logs" },
+  { href: "/admin/grading", icon: ClipboardCheck, label: "Grading Workspace" },
+];
+
+const FACULTY_NAV_ITEMS = [
+  { href: "/admin/dashboard", icon: LayoutDashboard, label: "Dashboard" },
+  { href: "/admin/papers", icon: FileText, label: "My Question Papers" },
+  { href: "/admin/papers/review-queue", icon: FileSearch, label: "Review Queue" },
+  { href: "/admin/papers/feedback-received", icon: MessageSquare, label: "Feedback Received" },
+  { href: "/admin/grading", icon: ClipboardCheck, label: "Student Evaluation" },
+  { href: "/admin/submissions", icon: BarChart3, label: "Results" },
+];
+
+const PROCTOR_NAV_ITEMS = [
+  { href: "/admin/sessions", icon: Activity, label: "Live Sessions (Proctor)" },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const { user, clearAuth, refreshToken } = useAuthStore();
+  const { user, clearAuth, refreshToken, hasHydrated } = useAuthStore();
   const [timeStr, setTimeStr] = useState("");
 
+  const isFaculty = user?.role === "faculty";
+  const isAdmin = user?.role === "admin";
+  const isProctor = user?.role === "proctor";
+
   useEffect(() => {
+    if (!hasHydrated) return;
     if (!user) {
       router.replace("/login");
       return;
     }
-    if (user.role !== "admin") {
+    if (user.role !== "admin" && user.role !== "faculty" && user.role !== "proctor") {
       router.replace("/student/exams");
       return;
     }
-  }, [user, router]);
+    // Protect admin-only routes from faculty
+    const FACULTY_ALLOWED_PATHS = [
+      "/admin/dashboard",
+      "/admin/papers",
+      "/admin/grading",
+      "/admin/submissions",
+    ];
+    const isFacultyAllowed = FACULTY_ALLOWED_PATHS.some(
+      (p) => pathname === p || pathname.startsWith(p + "/")
+    );
+    if (user.role === "faculty" && !isFacultyAllowed) {
+      router.replace("/admin/papers");
+      return;
+    }
+
+    // Protect non-proctor routes from proctor (only allowed on /admin/sessions)
+    const PROCTOR_ALLOWED_PATHS = [
+      "/admin/sessions",
+    ];
+    const isProctorAllowed = PROCTOR_ALLOWED_PATHS.some(
+      (p) => pathname === p || pathname.startsWith(p + "/")
+    );
+    if (user.role === "proctor" && !isProctorAllowed) {
+      router.replace("/admin/sessions");
+      return;
+    }
+  }, [user, hasHydrated, pathname, router]);
 
   useEffect(() => {
     const tick = () =>
@@ -60,15 +110,27 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     router.push("/login");
   };
 
-  if (!user || user.role !== "admin") return null;
+  if (!hasHydrated || !user || (user.role !== "admin" && user.role !== "faculty" && user.role !== "proctor")) {
+    return (
+      <div className="h-screen w-screen flex items-center justify-center bg-background">
+        <div className="h-8 w-8 rounded-full border-2 border-primary border-t-transparent animate-spin" />
+      </div>
+    );
+  }
+
+  const activeNavItems = isFaculty
+    ? FACULTY_NAV_ITEMS
+    : isProctor
+    ? PROCTOR_NAV_ITEMS
+    : NAV_ITEMS;
 
   return (
     <div className="h-screen w-screen overflow-hidden bg-background flex flex-col font-sans">
-      {/* ── Top Header (copied from automatic-print-system Header.tsx) ── */}
+      {/* ── Top Header ── */}
       <header className="h-14 shrink-0 z-30 flex items-center justify-between bg-card/60 backdrop-blur-md text-foreground border-b border-border/60 px-5 shadow-xs transition-colors duration-200">
         {/* Logo */}
         <Link
-          href="/admin/dashboard"
+          href={isFaculty ? "/admin/papers" : isProctor ? "/admin/sessions" : "/admin/dashboard"}
           className="flex items-center gap-3 hover:opacity-85 transition-opacity cursor-pointer"
         >
           <img
@@ -83,7 +145,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <div className="flex items-center gap-1.5">
               <Shield className="h-2.5 w-2.5 text-primary" />
               <p className="text-[11px] text-primary font-semibold leading-tight">
-                Admin Control Panel
+                {isFaculty ? "Faculty Portal" : "Admin Control Panel"}
               </p>
             </div>
           </div>
@@ -110,6 +172,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <button
               onClick={handleLogout}
               title="Sign out"
+              aria-label="Log out"
               className="h-8 w-8 rounded-xl flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
             >
               <LogOut className="h-4 w-4" />
@@ -126,8 +189,15 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <p className="px-2 pt-2 pb-2 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">
               Navigation
             </p>
-            {NAV_ITEMS.map(({ href, icon: Icon, label }) => {
-              const active = pathname === href || pathname.startsWith(href + "/");
+            {activeNavItems.map(({ href, icon: Icon, label }) => {
+              const isPaperRoot = href === "/admin/papers";
+              const active = isPaperRoot
+                ? pathname === "/admin/papers" || (pathname.startsWith("/admin/papers/") && !pathname.startsWith("/admin/papers/review-queue") && !pathname.startsWith("/admin/papers/feedback-received") && !pathname.startsWith("/admin/papers/review/") && !pathname.startsWith("/admin/papers/feedback/"))
+                : href === "/admin/papers/review-queue"
+                ? pathname === "/admin/papers/review-queue" || pathname.startsWith("/admin/papers/review/")
+                : href === "/admin/papers/feedback-received"
+                ? pathname === "/admin/papers/feedback-received" || pathname.startsWith("/admin/papers/feedback/")
+                : pathname === href || pathname.startsWith(href + "/");
               return (
                 <Link
                   key={href}

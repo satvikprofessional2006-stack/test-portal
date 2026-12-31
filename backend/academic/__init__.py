@@ -1,0 +1,3 @@
+"""
+Academic hierarchy app package.
+"""

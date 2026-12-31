@@ -21,9 +21,14 @@ frontend/.env
 frontend/.env.local
 .env
 .env.local
+.env.staging.local
+.env*.local
+
 
 # Django
 backend/db.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
 backend/staticfiles/
 backend/media/
 
@@ -31,6 +36,17 @@ backend/media/
 frontend/node_modules/
 frontend/.next/
 frontend/out/
+frontend/.temp_test_build/
+
+# Electron / macOS builds & signing credentials
+exam-client/node_modules/
+exam-client/dist-native/
+exam-client/release/
+*.p12
+*.pfx
+*.p8
+*.mobileprovision
+*.key
 
 # macOS
 .DS_Store
@@ -48,3 +64,13 @@ frontend/out/
 
 # Docker
 *.pid
+
+# Database backups & encrypted artifacts — NEVER commit these
+backups/
+*.dump
+*.age
+*.dump.sha256
+*.age.sha256
+
+# Local unsigned DMG installers — host as release assets instead
+backend/client_releases/*.dmg

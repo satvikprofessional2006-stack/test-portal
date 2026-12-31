@@ -352,3 +352,137 @@ class SecurityEventAPITests(TestCase):
     def test_student_cannot_list_admin_events(self):
         resp = self.client.get("/api/v1/security/events/admin/")
         self.assertEqual(resp.status_code, 403)
+
+    def test_violation_count_and_metadata(self):
+        resp = self.client.post("/api/v1/security/events/", {
+            "event_type": "tab_switch",
+            "payload": {"reason": "switched tabs"},
+        }, format="json")
+        self.assertEqual(resp.status_code, 201)
+        self.assertEqual(resp.data["violation_count"], 1)
+        self.assertEqual(resp.data["max_violations"], 5)
+        self.assertFalse(resp.data["max_violations_reached"])
+
+        event = SecurityEvent.objects.filter(event_type="tab_switch").last()
+        self.assertIsNotNone(event)
+        self.assertEqual(event.student, self.student)
+        self.assertEqual(event.exam, self.exam)
+        self.assertEqual(event.violation_count, 1)
+
+    def test_max_violations_flag_and_auto_submit(self):
+        import time
+        self.exam.max_violations = 2
+        self.exam.save()
+
+        # First strike
+        resp1 = self.client.post("/api/v1/security/events/", {
+            "event_type": "tab_switch",
+            "payload": {},
+        }, format="json")
+        self.assertEqual(resp1.status_code, 201)
+        self.assertEqual(resp1.data["violation_count"], 1)
+        self.assertFalse(resp1.data["max_violations_reached"])
+
+        # Wait out debounce window
+        time.sleep(1.3)
+
+        # Second strike -> reaches threshold (2)
+        resp2 = self.client.post("/api/v1/security/events/", {
+            "event_type": "fullscreen_exit",
+            "payload": {},
+        }, format="json")
+        self.assertEqual(resp2.status_code, 200)
+        self.assertEqual(resp2.data["violation_count"], 2)
+        self.assertTrue(resp2.data["max_violations_reached"])
+
+        # Verify session is flagged and submitted
+        session = ExamSession.objects.get(enrollment=self.enrollment)
+        self.assertTrue(session.is_flagged)
+        self.assertEqual(session.status, ExamSession.Status.TERMINATED)
+        self.assertEqual(session.enrollment.status, self.enrollment.Status.COMPLETED)
+        self.assertIn("Exceeded maximum allowed security violations", session.flag_reason)
+
+        # Verify flagged session is rejected from running code
+        run_resp = self.client.post("/api/v1/submissions/run/", {
+            "question_id": 1,
+            "language": "python3",
+            "code": "print('test')",
+        }, format="json")
+        self.assertEqual(run_resp.status_code, 403)
+        self.assertIn("terminated and flagged", run_resp.data["errors"]["detail"])
+
+    def test_auto_submit_on_timer_expiration(self):
+        # Save a code draft
+        question = make_question(self.exam)
+        self.client.post("/api/v1/sessions/autosave/", {
+            "question_id": question.pk,
+            "language": "python3",
+            "code": "print('auto-submitted answer')",
+        }, format="json")
+
+        session = ExamSession.objects.get(enrollment=self.enrollment)
+        session.expires_at = timezone.now() - datetime.timedelta(seconds=1)
+        session.save(update_fields=["expires_at"])
+
+        # Timer query triggers server-authoritative auto_submit
+        resp = self.client.get("/api/v1/sessions/timer/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["data"]["seconds_remaining"], 0)
+        self.assertEqual(resp.data["data"]["status"], ExamSession.Status.AUTO_SUBMITTED)
+
+        session.refresh_from_db()
+        self.assertEqual(session.status, ExamSession.Status.AUTO_SUBMITTED)
+        self.assertEqual(session.enrollment.status, ExamEnrollment.Status.COMPLETED)
+
+        # Confirm a Submission was generated from the autosaved draft
+        from submissions.models import Submission
+        sub = Submission.objects.filter(session=session, question=question).first()
+        self.assertIsNotNone(sub)
+        self.assertEqual(sub.code, "print('auto-submitted answer')")
+
+    def test_disconnection_and_recovery(self):
+        session = ExamSession.objects.get(enrollment=self.enrollment)
+        session.mark_disconnected()
+        self.assertEqual(session.status, ExamSession.Status.DISCONNECTED)
+        self.assertIsNotNone(session.disconnected_at)
+
+        # EnterExam resumes and recovers the session
+        resp = self.client.post(f"/api/v1/sessions/enter/{self.exam.pk}/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.data["resumed"])
+
+        session.refresh_from_db()
+        self.assertEqual(session.status, ExamSession.Status.ACTIVE)
+        self.assertIsNone(session.disconnected_at)
+
+    def test_require_lockdown_client_enforcement(self):
+        self.exam.require_lockdown_client = True
+        self.exam.save()
+
+        # Another student attempting entry without lockdown
+        other_student = make_student(email="student2@test.com")
+        ExamEnrollment.objects.create(exam=self.exam, student=other_student)
+        self.client.force_authenticate(user=other_student)
+
+        # Plain web entry rejected
+        resp_plain = self.client.post(f"/api/v1/sessions/enter/{self.exam.pk}/", {})
+        self.assertEqual(resp_plain.status_code, 403)
+        self.assertIn("protected examination", resp_plain.data["errors"]["detail"].lower())
+        self.assertIn("exam client", resp_plain.data["errors"]["detail"].lower())
+
+        # Entry with active lockdown allowed
+        resp_locked = self.client.post(f"/api/v1/sessions/enter/{self.exam.pk}/", {
+            "lockdown_status": "active",
+            "device_info": {"os": "macOS", "version": "15.0"},
+        }, format="json")
+        self.assertEqual(resp_locked.status_code, 201)
+        self.assertEqual(resp_locked.data["data"]["lockdown_status"], "active")
+
+    def test_already_submitted_session_cannot_reenter(self):
+        session = ExamSession.objects.get(enrollment=self.enrollment)
+        session.complete()
+
+        resp = self.client.post(f"/api/v1/sessions/enter/{self.exam.pk}/")
+        self.assertEqual(resp.status_code, 403)
+        self.assertIn("already been submitted", resp.data["errors"]["detail"])
+

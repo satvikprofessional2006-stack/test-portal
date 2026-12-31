@@ -6,12 +6,22 @@ Two task types:
   - execute_submission:  Submit (graded against hidden test cases)
 
 Both tasks update the database with results when done.
+
+Preview tasks are defined in execution.preview_tasks but re-exported here
+so that Celery autodiscover registers them under the canonical
+'execution.tasks.*' namespace used in CELERY_BEAT_SCHEDULE.
 """
 
 import logging
 import socket
 from celery import shared_task
 from django.utils import timezone
+
+# Re-export preview tasks into this module's namespace (autodiscover hook)
+from execution.preview_tasks import (  # noqa: F401
+    launch_preview_container,
+    cleanup_expired_previews,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -143,15 +153,8 @@ def execute_submission(self, submission_id: int):
             return
 
         q = sub.question
-        results = judge(
-            language=sub.language,
-            code=sub.code,
-            test_cases=test_cases,
-            time_limit_ms=q.time_limit_ms,
-            memory_limit_mb=q.memory_limit_mb,
-        )
+        from django.db import transaction
 
-        # Persist per-test-case results
         verdict_map = {
             "accepted": SubmissionVerdict.ACCEPTED,
             "wrong_answer": SubmissionVerdict.WRONG_ANSWER,
@@ -163,20 +166,48 @@ def execute_submission(self, submission_id: int):
             "internal_error": SubmissionVerdict.INTERNAL_ERROR,
         }
 
-        result_objects = []
-        for r in results:
-            tc_id = r["test_case_id"]
-            result_objects.append(SubmissionResult(
-                submission=sub,
-                test_case_id=tc_id,
-                verdict=verdict_map.get(r["verdict"], SubmissionVerdict.INTERNAL_ERROR),
-                stdout=r.get("stdout", "")[:8192],
-                stderr=r.get("stderr", "")[:2048],
-                time_ms=r.get("time_ms"),
-                output_matched=r.get("output_matched", False),
-            ))
+        # Initialize running state with known total test cases
+        with transaction.atomic():
+            Submission.objects.filter(pk=sub.pk).update(
+                verdict=SubmissionVerdict.RUNNING,
+                total_test_cases=len(test_cases),
+                passed_test_cases=0,
+            )
 
-        SubmissionResult.objects.bulk_create(result_objects)
+        # Callback for immediate persistence as each individual test completes
+        def on_test_result(r):
+            tc_id = r["test_case_id"]
+            v = verdict_map.get(r["verdict"], SubmissionVerdict.INTERNAL_ERROR)
+            try:
+                with transaction.atomic():
+                    SubmissionResult.objects.update_or_create(
+                        submission=sub,
+                        test_case_id=tc_id,
+                        defaults={
+                            "verdict": v,
+                            "stdout": r.get("stdout", "")[:8192],
+                            "stderr": r.get("stderr", "")[:2048],
+                            "time_ms": r.get("time_ms"),
+                            "memory_mb": r.get("memory_mb"),
+                            "output_matched": r.get("output_matched", False),
+                        },
+                    )
+                    passed_so_far = SubmissionResult.objects.filter(
+                        submission=sub,
+                        verdict=SubmissionVerdict.ACCEPTED,
+                    ).count()
+                    Submission.objects.filter(pk=sub.pk).update(passed_test_cases=passed_so_far)
+            except Exception as persist_err:
+                logger.exception("Failed to persist intermediate result for TC %s: %s", tc_id, persist_err)
+
+        results = judge(
+            language=sub.language,
+            code=sub.code,
+            test_cases=test_cases,
+            time_limit_ms=q.time_limit_ms,
+            memory_limit_mb=q.memory_limit_mb,
+            on_result_callback=on_test_result,
+        )
 
         # Aggregate verdict
         verdicts = [r["verdict"] for r in results]
@@ -199,29 +230,58 @@ def execute_submission(self, submission_id: int):
         else:
             overall_verdict = SubmissionVerdict.WRONG_ANSWER
 
-        # Score = (passed hidden TCs / total hidden TCs) * marks
+        # Score = (passed hidden TCs / total hidden TCs) * marks;
+        # fall back to all test cases if no hidden test cases exist.
         hidden_results = [r for r, tc in zip(results, test_cases) if tc["is_hidden"]]
-        hidden_passed = sum(1 for r in hidden_results if r["verdict"] == "accepted")
-        hidden_total = len(hidden_results) or 1  # avoid div by zero
-        score = round((hidden_passed / hidden_total) * q.marks, 2)
+        if hidden_results:
+            scored_passed = sum(1 for r in hidden_results if r["verdict"] == "accepted")
+            scored_total = len(hidden_results)
+        else:
+            scored_passed = passed
+            scored_total = total or 1
+        score = round((scored_passed / scored_total) * q.marks, 2)
 
         # Get compiler output from first result if CE
         compiler_output = ""
         if overall_verdict == SubmissionVerdict.COMPILATION_ERROR:
             compiler_output = results[0].get("stderr", "")[:4096]
 
-        Submission.objects.filter(pk=sub.pk).update(
-            verdict=overall_verdict,
-            score=score,
-            passed_test_cases=passed,
-            total_test_cases=total,
-            compiler_output=compiler_output,
-            judged_at=timezone.now(),
-            worker_id=socket.gethostname(),
-        )
+        with transaction.atomic():
+            # Final sync of all test results
+            for r in results:
+                tc_id = r["test_case_id"]
+                v = verdict_map.get(r["verdict"], SubmissionVerdict.INTERNAL_ERROR)
+                SubmissionResult.objects.update_or_create(
+                    submission=sub,
+                    test_case_id=tc_id,
+                    defaults={
+                        "verdict": v,
+                        "stdout": r.get("stdout", "")[:8192],
+                        "stderr": r.get("stderr", "")[:2048],
+                        "time_ms": r.get("time_ms"),
+                        "memory_mb": r.get("memory_mb"),
+                        "output_matched": r.get("output_matched", False),
+                    },
+                )
 
-        if job:
-            job.mark_completed()
+            Submission.objects.filter(pk=sub.pk).update(
+                verdict=overall_verdict,
+                score=score,
+                passed_test_cases=passed,
+                total_test_cases=total,
+                compiler_output=compiler_output,
+                judged_at=timezone.now(),
+                worker_id=socket.gethostname(),
+            )
+
+            if job:
+                job.mark_completed()
+
+            try:
+                from evaluation.aggregation import aggregate_exam_score
+                aggregate_exam_score(sub.session)
+            except Exception as e:
+                logger.warning("Failed to aggregate score after judging submission %d: %s", submission_id, e)
 
         logger.info(
             "Submission %d judged: %s (%d/%d passed, score=%.2f)",

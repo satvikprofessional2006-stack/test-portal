@@ -24,17 +24,37 @@ class Command(BaseCommand):
             },
         )
         admin.set_password("Admin@12345")
+        from accounts.services import generate_internal_id
+        if not admin.internal_id:
+            admin.internal_id = generate_internal_id(UserRole.ADMIN)
         admin.save()
-        self.stdout.write(f"✓ Admin ready: admin@college.edu / Admin@12345")
+        self.stdout.write(f"✓ Admin ready: admin@college.edu / Admin@12345 ({admin.internal_id})")
+
+        # 1b. Faculty User
+        faculty, _ = User.objects.get_or_create(
+            email="faculty@college.edu",
+            defaults={
+                "full_name": "Prof. Dev Faculty",
+                "role": UserRole.FACULTY,
+                "department": "Computer Science",
+            },
+        )
+        faculty.set_password("Faculty@12345")
+        faculty.must_change_password = False
+        faculty.is_active = True
+        if not faculty.internal_id:
+            faculty.internal_id = generate_internal_id(UserRole.FACULTY)
+        faculty.save()
+        self.stdout.write(f"✓ Faculty ready: faculty@college.edu / Faculty@12345 ({faculty.internal_id})")
 
         # 2. Student Users
         students_data = [
-            ("student1@college.edu", "Alex Rivera", "CS2026-001", "Computer Science"),
-            ("student2@college.edu", "Maya Patel", "CS2026-002", "Information Technology"),
-            ("student3@college.edu", "Liam Chen", "CS2026-003", "Software Engineering"),
+            ("student1@college.edu", "Alex Rivera", "CS2026-001", "Computer Science", "ENR-2026-001"),
+            ("student2@college.edu", "Maya Patel", "CS2026-002", "Information Technology", "ENR-2026-002"),
+            ("student3@college.edu", "Liam Chen", "CS2026-003", "Software Engineering", "ENR-2026-003"),
         ]
         students = []
-        for email, name, roll, dept in students_data:
+        for email, name, roll, dept, enr in students_data:
             s, _ = User.objects.get_or_create(
                 email=email,
                 defaults={
@@ -43,12 +63,19 @@ class Command(BaseCommand):
                     "roll_number": roll,
                     "institution": "Institute of Engineering & Technology",
                     "department": dept,
+                    "enrollment_id": enr,
                 },
             )
             s.set_password("Student@12345")
+            s.must_change_password = False
+            s.is_active = True
+            if not s.internal_id:
+                s.internal_id = generate_internal_id(UserRole.STUDENT)
+            if not s.enrollment_id:
+                s.enrollment_id = enr
             s.save()
             students.append(s)
-            self.stdout.write(f"✓ Student ready: {email} / Student@12345")
+            self.stdout.write(f"✓ Student ready: {email} / Student@12345 ({s.internal_id})")
 
         now = timezone.now()
 
@@ -73,6 +100,10 @@ class Command(BaseCommand):
                 "created_by": admin,
             },
         )
+        live_exam.scheduled_start = now - datetime.timedelta(hours=1)
+        live_exam.scheduled_end = now + datetime.timedelta(days=2)
+        live_exam.is_published = True
+        live_exam.save()
         self.stdout.write(f"✓ Live Exam: {live_exam.title}")
 
         # 4. Questions for Live Exam
@@ -259,6 +290,10 @@ class Command(BaseCommand):
                 "created_by": admin,
             },
         )
+        upcoming_exam.scheduled_start = now + datetime.timedelta(days=2)
+        upcoming_exam.scheduled_end = now + datetime.timedelta(days=4)
+        upcoming_exam.is_published = True
+        upcoming_exam.save()
         for s in students:
             ExamEnrollment.objects.get_or_create(
                 exam=upcoming_exam,

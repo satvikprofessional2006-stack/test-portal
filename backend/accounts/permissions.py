@@ -30,6 +30,54 @@ class IsStudent(BasePermission):
         )
 
 
+class IsFaculty(BasePermission):
+    """Allow access only to users with role=faculty."""
+    message = "Faculty access required."
+
+    def has_permission(self, request, view):
+        return (
+            request.user
+            and request.user.is_authenticated
+            and request.user.role == UserRole.FACULTY
+        )
+
+
+class IsFacultyOrAdmin(BasePermission):
+    """Allow access to faculty or chief admin."""
+    message = "Faculty or Administrator access required."
+
+    def has_permission(self, request, view):
+        return (
+            request.user
+            and request.user.is_authenticated
+            and request.user.role in (UserRole.FACULTY, UserRole.ADMIN)
+        )
+
+
+class IsProctor(BasePermission):
+    """Allow access only to users with role=proctor."""
+    message = "Proctor access required."
+
+    def has_permission(self, request, view):
+        return (
+            request.user
+            and request.user.is_authenticated
+            and request.user.role == UserRole.PROCTOR
+        )
+
+
+class IsProctorOrAdmin(BasePermission):
+    """Allow access to proctor or chief admin."""
+    message = "Proctor or Administrator access required."
+
+    def has_permission(self, request, view):
+        return (
+            request.user
+            and request.user.is_authenticated
+            and request.user.role in (UserRole.PROCTOR, UserRole.ADMIN)
+        )
+
+
 class IsAdminOrReadOnly(BasePermission):
     """Allow read for authenticated users; write only for admins."""
 
