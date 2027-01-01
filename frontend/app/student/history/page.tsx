@@ -33,7 +33,10 @@ const VERDICT_META: Record<string, { label: string; bg: string; text: string; bo
 const QTYPE_LABEL: Record<string, string> = {
   coding:        "Coding",
   mcq_single:    "MCQ (Single)",
+  mcq_multi:     "MCQ (Multiple)",
   mcq_multiple:  "MCQ (Multiple)",
+  true_false:    "True / False",
+  fill_blank:    "Fill in the Blank",
   numerical:     "Numerical",
   short_answer:  "Short Answer",
   long_answer:   "Long Answer",
@@ -41,6 +44,8 @@ const QTYPE_LABEL: Record<string, string> = {
   django:        "Django",
   universal:     "Standard / Interactive",
 };
+
+const CODING_QUESTION_TYPES = new Set(["coding", "sql", "django"]);
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -145,7 +150,7 @@ function ExamGroup({ group, defaultOpen }: { group: ExamGroup; defaultOpen: bool
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-muted/60 border border-border/40 text-muted-foreground">
                     {QTYPE_LABEL[sub.question_type] ?? sub.question_type}
                   </span>
-                  {sub.language && (
+                  {sub.language && CODING_QUESTION_TYPES.has((sub.question_type ?? "").toLowerCase()) && (
                     <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-primary/5 border border-primary/20 text-primary/70">
                       {sub.language}
                     </span>

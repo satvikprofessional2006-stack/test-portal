@@ -476,3 +476,123 @@ class PhaseARemediationTests(TestCase):
         self.assertEqual(res.status_code, 200)
         mock_stop.assert_called_once_with(tok)
         self._assert_vscode_cache_cleared(tok)
+
+    @patch("execution.tasks.execute_submission.apply_async")
+    def test_auto_submit_filters_non_coding_code_drafts_and_tracks_jobs(self, mock_async):
+        from execution.models import ExecutionJob
+
+        mock_async.side_effect = [
+            MagicMock(id="task-code-1"),
+            MagicMock(id="task-sql-1"),
+            MagicMock(id="task-django-1"),
+        ]
+        # Valid executable drafts
+        CodeDraft.objects.create(session=self.session1, question=self.q_code, language="python3", code="print(1)")
+        CodeDraft.objects.create(session=self.session1, question=self.q_code, language="cpp", code="int main(){}")  # duplicate question
+        CodeDraft.objects.create(session=self.session1, question=self.q_sql, language="sql", code="SELECT 1;")
+        CodeDraft.objects.create(session=self.session1, question=self.q_django, language="django", code="pass")
+        # Non-coding draft that must be ignored
+        CodeDraft.objects.create(session=self.session1, question=self.q_mcq, language="python3", code="stale")
+
+        self.session1.auto_submit(reason="Timer expired")
+
+        self.assertEqual(mock_async.call_count, 3)
+        self.assertFalse(Submission.objects.filter(session=self.session1, question=self.q_mcq).exists())
+        self.assertEqual(ExecutionJob.objects.filter(submission__session=self.session1).count(), 3)
+        for q in (self.q_code, self.q_sql, self.q_django):
+            subs = Submission.objects.filter(session=self.session1, question=q)
+            self.assertEqual(subs.count(), 1)
+            sub = subs.first()
+            self.assertEqual(sub.status, "PENDING")
+            self.assertEqual(sub.verdict, SubmissionVerdict.PENDING)
+            self.assertEqual(sub.max_score, q.marks)
+            job = ExecutionJob.objects.get(submission=sub)
+            self.assertEqual(job.job_type, ExecutionJob.JobType.SUBMIT)
+            self.assertEqual(job.celery_task_id, sub.celery_task_id)
+            self.assertTrue(bool(job.celery_task_id))
+
+    @patch("execution.tasks.execute_submission.apply_async")
+    def test_flag_and_submit_filters_non_coding_code_drafts_and_respects_existing(self, mock_async):
+        from execution.models import ExecutionJob
+
+        mock_async.side_effect = [MagicMock(id="task-sql-2"), MagicMock(id="task-django-2")]
+        # Pre-existing submission for q_code must not be duplicated
+        Submission.objects.create(
+            session=self.session1,
+            question=self.q_code,
+            language="python3",
+            code="print(0)",
+            verdict=SubmissionVerdict.ACCEPTED,
+            status="evaluated",
+            max_score=self.q_code.marks,
+        )
+        CodeDraft.objects.create(session=self.session1, question=self.q_code, language="python3", code="print(2)")
+        CodeDraft.objects.create(session=self.session1, question=self.q_sql, language="sql", code="SELECT 2;")
+        CodeDraft.objects.create(session=self.session1, question=self.q_django, language="django", code="pass")
+        CodeDraft.objects.create(session=self.session1, question=self.q_mcq, language="python3", code="stale")
+
+        self.session1.flag_and_submit(reason="Too many violations")
+
+        self.assertEqual(mock_async.call_count, 2)
+        self.assertEqual(Submission.objects.filter(session=self.session1, question=self.q_code).count(), 1)
+        self.assertFalse(Submission.objects.filter(session=self.session1, question=self.q_mcq).exists())
+        for q in (self.q_sql, self.q_django):
+            sub = Submission.objects.get(session=self.session1, question=q)
+            self.assertEqual(sub.status, "PENDING")
+            self.assertEqual(sub.max_score, q.marks)
+            job = ExecutionJob.objects.get(submission=sub)
+            self.assertEqual(job.celery_task_id, sub.celery_task_id)
+
+    @patch("execution.tasks.execute_submission.apply_async")
+    def test_auto_submit_marks_execution_job_failed_on_dispatch_error(self, mock_async):
+        from execution.models import ExecutionJob
+
+        mock_async.side_effect = RuntimeError("Broker down")
+        CodeDraft.objects.create(session=self.session1, question=self.q_code, language="python3", code="print(1)")
+
+        self.session1.auto_submit(reason="Timer expired")
+
+        sub = Submission.objects.get(session=self.session1, question=self.q_code)
+        job = ExecutionJob.objects.get(submission=sub)
+        self.assertEqual(job.status, ExecutionJob.JobStatus.FAILED)
+        self.assertIn("Broker down", job.error_detail)
+        self.assertEqual(sub.celery_task_id, "")
+
+    @patch("execution.tasks.execute_submission.apply_async")
+    def test_flag_and_submit_marks_execution_job_failed_on_dispatch_error(self, mock_async):
+        from execution.models import ExecutionJob
+
+        mock_async.side_effect = RuntimeError("Broker unavailable")
+        CodeDraft.objects.create(session=self.session1, question=self.q_code, language="python3", code="print(1)")
+
+        self.session1.flag_and_submit(reason="Violation limit")
+        self.session1.refresh_from_db()
+
+        self.assertEqual(self.session1.status, ExamSession.Status.TERMINATED)
+        self.assertTrue(self.session1.is_flagged)
+        sub = Submission.objects.get(session=self.session1, question=self.q_code)
+        self.assertEqual(sub.status, "PENDING")
+        self.assertEqual(sub.verdict, SubmissionVerdict.PENDING)
+        self.assertEqual(sub.celery_task_id, "")
+        job = ExecutionJob.objects.get(submission=sub)
+        self.assertEqual(job.status, ExecutionJob.JobStatus.FAILED)
+        self.assertIn("Broker unavailable", job.error_detail)
+        self.assertEqual(job.celery_task_id, "")
+
+    @patch("execution.tasks.execute_submission.apply_async")
+    def test_auto_submit_skips_whitespace_only_coding_draft(self, mock_async):
+        from execution.models import ExecutionJob
+
+        mock_async.return_value = MagicMock(id="task-valid-only")
+        CodeDraft.objects.create(session=self.session1, question=self.q_sql, language="sql", code="   \n\t  ")
+        CodeDraft.objects.create(session=self.session1, question=self.q_code, language="python3", code="print('ok')")
+
+        self.session1.auto_submit(reason="Timer expired")
+
+        self.assertEqual(mock_async.call_count, 1)
+        self.assertFalse(Submission.objects.filter(session=self.session1, question=self.q_sql).exists())
+        self.assertFalse(ExecutionJob.objects.filter(submission__session=self.session1, submission__question=self.q_sql).exists())
+        sub = Submission.objects.get(session=self.session1, question=self.q_code)
+        job = ExecutionJob.objects.get(submission=sub)
+        self.assertEqual(job.celery_task_id, "task-valid-only")
+        self.assertEqual(sub.celery_task_id, "task-valid-only")
