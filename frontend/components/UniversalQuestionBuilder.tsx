@@ -642,6 +642,40 @@ export default function UniversalQuestionBuilder({
     );
   };
 
+  const handleImportDjangoFolder = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (fileList.length === 0) return;
+
+    const ignoredSegments = new Set(["__pycache__", ".git", "node_modules", ".venv", "venv", ".vscode"]);
+    const allowedExt = /\.(py|html|htm|css|js|ts|json|txt|md|cfg|ini|yml|yaml|sql|xml|svg)$/i;
+    const imported: Array<{ path: string; content: string; is_protected: boolean }> = [];
+
+    for (const file of fileList) {
+      const rawRel = (file as any).webkitRelativePath || file.name;
+      // Strip the top-level selected folder name so paths match project root
+      const parts = rawRel.split("/");
+      const relPath = parts.length > 1 ? parts.slice(1).join("/") : parts[0];
+      if (!relPath || parts.some((p: string) => ignoredSegments.has(p))) continue;
+      if (!allowedExt.test(relPath)) continue;
+      if (file.size > 262144) continue;
+      if (imported.length >= 50) break;
+      try {
+        const content = await file.text();
+        imported.push({ path: relPath, content, is_protected: false });
+      } catch {}
+    }
+
+    if (imported.length === 0) {
+      toast.error("No valid source files found in the selected folder.");
+      return;
+    }
+
+    setDjangoProjectFiles(imported);
+    setActiveDjangoFile(imported[0].path);
+    toast.success(`Imported ${imported.length} project file(s) from folder.`);
+  };
+
   const toggleDjangoFileProtected = (path: string) => {
     setDjangoProjectFiles((prev) =>
       prev.map((f) => (f.path === path ? { ...f, is_protected: !f.is_protected } : f))
@@ -1974,9 +2008,43 @@ export default function UniversalQuestionBuilder({
                             : "bg-[#0d1424] text-slate-300 border-[#1e2d47] hover:border-slate-500"
                         }`}
                       >
-                        <Eye className="w-3.5 h-3.5" />
-                        {scaffoldPreviewMode ? "Exit Candidate Preview" : "Preview Candidate Workspace"}
+                        <Eye className="w-3.5 h-3.5 shrink-0" />
+                        <span className="whitespace-nowrap">{scaffoldPreviewMode ? "Exit Preview" : "Preview"}</span>
                       </button>
+                      {editingQuestion?.id ? (
+                        <a
+                          href={`/admin/papers/${editingQuestion.paper || 0}/author/${editingQuestion.id}`}
+                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border bg-blue-600/20 text-blue-300 border-blue-500/40 hover:bg-blue-600/30 transition-all cursor-pointer whitespace-nowrap"
+                        >
+                          <Code2 className="w-3.5 h-3.5" /> Open in VS Code
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            toast.loading("Saving draft question...", { id: "open-vscode" });
+                            try {
+                              await onSave({
+                                title: title.trim() || "Untitled Django Question",
+                                statement: statement.trim() || "Build the Django application as instructed.",
+                                question_type: "django",
+                                order: nextOrder || 1,
+                                marks: Number(marks) || 10,
+                                type_config: {
+                                  scaffold_mode: "multi_file",
+                                  starter_files: djangoProjectFiles,
+                                },
+                              });
+                              toast.success("Draft saved! Click Edit → Open in VS Code.", { id: "open-vscode" });
+                            } catch {
+                              toast.error("Please fill required fields and save first.", { id: "open-vscode" });
+                            }
+                          }}
+                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border bg-blue-600/20 text-blue-300 border-blue-500/40 hover:bg-blue-600/30 transition-all cursor-pointer whitespace-nowrap"
+                        >
+                          <Code2 className="w-3.5 h-3.5" /> Open in VS Code
+                        </button>
+                      )}
                     </div>
 
                     {/* Project File Manager */}
@@ -1988,13 +2056,26 @@ export default function UniversalQuestionBuilder({
                             <FileCode className="w-3.5 h-3.5 text-blue-400" /> Project Tree
                           </span>
                           {!scaffoldPreviewMode && (
-                            <button
-                              type="button"
-                              onClick={() => setIsAddingFile(true)}
-                              className="text-[11px] font-semibold text-emerald-400 hover:text-emerald-300 flex items-center gap-0.5 cursor-pointer"
-                            >
-                              <Plus className="w-3 h-3" /> New
-                            </button>
+                            <div className="flex items-center gap-2">
+                              <label className="text-[11px] font-semibold text-blue-400 hover:text-blue-300 flex items-center gap-1 cursor-pointer">
+                                <span>Import Folder</span>
+                                <input
+                                  type="file"
+                                  // @ts-ignore webkitdirectory is supported by all modern browsers
+                                  webkitdirectory=""
+                                  multiple
+                                  className="hidden"
+                                  onChange={handleImportDjangoFolder}
+                                />
+                              </label>
+                              <button
+                                type="button"
+                                onClick={() => setIsAddingFile(true)}
+                                className="text-[11px] font-semibold text-emerald-400 hover:text-emerald-300 flex items-center gap-0.5 cursor-pointer"
+                              >
+                                <Plus className="w-3 h-3" /> New
+                              </button>
+                            </div>
                           )}
                         </div>
 

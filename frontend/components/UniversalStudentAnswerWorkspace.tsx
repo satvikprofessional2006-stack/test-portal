@@ -189,14 +189,16 @@ export default function UniversalStudentAnswerWorkspace({
             </h4>
             <div className="space-y-2.5">
               {(config.options || []).map((opt: any, idx: number) => {
-                const isSelected = currentAnswer.selected_option_id === opt.id;
+                const optId = typeof opt === "string" ? opt : (opt?.id ?? opt?.value ?? String(idx));
+                const optText = typeof opt === "string" ? opt : (opt?.text ?? opt?.label ?? String(opt ?? ""));
+                const isSelected = Boolean(currentAnswer.selected_option_id) && currentAnswer.selected_option_id === optId;
                 return (
                   <div
-                    key={opt.id || idx}
-                    onClick={() => handleSelectMcq(opt.id)}
+                    key={optId}
+                    onClick={() => handleSelectMcq(optId)}
                     className={`p-4 rounded-xl border flex items-center gap-3.5 transition-all cursor-pointer select-none ${
                       isSelected
-                        ? "bg-blue-600/15 border-blue-500 shadow-md shadow-blue-500/10 text-white"
+                        ? "bg-blue-600/15 border-blue-500 shadow-md shadow-blue-500/10 text-slate-900 dark:text-white"
                         : "bg-[#0c1322] border-[#1e2d47] text-slate-300 hover:border-slate-600 hover:bg-[#0f172a]"
                     }`}
                   >
@@ -214,7 +216,7 @@ export default function UniversalStudentAnswerWorkspace({
                       {String.fromCharCode(65 + idx)}.
                     </span>
 
-                    <span className="text-sm font-medium leading-relaxed">{opt.text}</span>
+                    <span className="text-sm font-medium leading-relaxed">{optText}</span>
                   </div>
                 );
               })}
@@ -317,7 +319,7 @@ export default function UniversalStudentAnswerWorkspace({
 
             <div className="space-y-3">
               {(config.blanks || [{ id: "blank_1" }]).map((blank: any, idx: number) => {
-                const bId = blank.id || `blank_${idx + 1}`;
+                const bId = blank.id || blank.blank_id || blank.key || `blank_${idx + 1}`;
                 return (
                   <div
                     key={bId}

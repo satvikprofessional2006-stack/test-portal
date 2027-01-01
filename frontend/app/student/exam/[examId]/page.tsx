@@ -12,7 +12,9 @@ import {
   Clock, Code2, CheckCircle, XCircle, AlertCircle,
   Terminal, BookOpen, Loader2, LogOut, ShieldAlert,
   Maximize, AlertTriangle, Lock, Shield, Folder, Monitor,
-  Download, RefreshCw, FileText
+  Download, RefreshCw, FileText,
+  Sun,
+  Moon,
 } from "lucide-react";
 import SubmissionResultPanel from "@/components/SubmissionResultPanel";
 import ConfirmModal, { type ConfirmModalState } from "@/components/ConfirmModal";
@@ -21,6 +23,7 @@ import DjangoFileTree from "@/components/DjangoFileTree";
 import ResizablePanes, { DragHandle, RowDragHandle } from "@/components/ResizablePanes";
 import DjangoPreviewPane, { type DjangoPreviewPaneHandle } from "@/components/DjangoPreviewPane";
 import VSCodeWorkspace, { type VSCodeWorkspaceHandle } from "@/components/VSCodeWorkspace";
+import DjangoLivePreviewPanel from "@/components/DjangoLivePreviewPanel";
 import {
   QuestionType,
   UniversalTypeConfig,
@@ -41,7 +44,7 @@ const QUESTION_TYPE_TAGS: Record<string, { label: string; short: string; color: 
   numerical: { label: "Numerical", short: "Num", color: "bg-orange-500/10 text-orange-400 border-orange-500/20" },
   coding: { label: "Coding", short: "Code", color: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20" },
   // Fix 5: Add sql and django question type tags
-  sql:    { label: "SQL / MySQL", short: "SQL", color: "bg-sky-500/10 text-sky-400 border-sky-500/20" },
+  sql: { label: "SQL / MySQL", short: "SQL", color: "bg-sky-500/10 text-sky-400 border-sky-500/20" },
   django: { label: "Django", short: "Django", color: "bg-green-500/10 text-green-400 border-green-500/20" },
 };
 
@@ -499,8 +502,22 @@ export default function ExamPage() {
 
   // Security & Anti-cheating state
   const [violations, setViolations] = useState<number>(0);
-  const [maxViolations, setMaxViolations] = useState<number>(5);
+  const [maxViolations, setMaxViolations] = useState<number>(0);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [examTheme, setExamTheme] = useState<"light" | "dark">("light");
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("exam_theme");
+      if (saved === "dark" || saved === "light") setExamTheme(saved);
+    } catch { }
+  }, []);
+  const toggleExamTheme = () => {
+    setExamTheme((prev) => {
+      const next = prev === "light" ? "dark" : "light";
+      try { localStorage.setItem("exam_theme", next); } catch { }
+      return next;
+    });
+  };
   const [showFullscreenModal, setShowFullscreenModal] = useState<boolean>(false);
   const [showViolationModal, setShowViolationModal] = useState<boolean>(false);
   const [latestViolation, setLatestViolation] = useState<{
@@ -618,7 +635,7 @@ export default function ExamPage() {
       const examRes = await examsApi.examDetail(Number(examId));
       const examData = examRes.data.data;
       setExam(examData);
-      const limit = examData.max_violations || sessionData.max_violations || 5;
+      const limit = examData.max_violations ?? sessionData.max_violations ?? 5;
       setMaxViolations(limit);
 
       // Check if candidate entered during early login window (before scheduled start)
@@ -634,8 +651,8 @@ export default function ExamPage() {
       } else {
         setIsTerminated(false);
         setTerminationReason("");
-        // Check fullscreen status on startup
-        if (typeof document !== "undefined" && !document.fullscreenElement) {
+        // Check fullscreen status on startup (skip for no-strike exams)
+        if ((examData.max_violations ?? 5) > 0 && typeof document !== "undefined" && !document.fullscreenElement) {
           setShowFullscreenModal(true);
         }
       }
@@ -665,7 +682,7 @@ export default function ExamPage() {
               setMultiFiles(prev => ({ ...prev, [targetQ.id]: draft.answer_payload.files }));
             }
           }
-        } catch {}
+        } catch { }
       }
 
       setLoading(false);
@@ -700,7 +717,7 @@ export default function ExamPage() {
             cachedTime = parsed.timestamp || 0;
           }
         }
-      } catch {}
+      } catch { }
 
       try {
         const res = await sessionsApi.drafts(questionId);
@@ -720,9 +737,9 @@ export default function ExamPage() {
               }
               return;
             }
-          } catch {}
+          } catch { }
         }
-      } catch {}
+      } catch { }
 
       if (cachedFiles) {
         setMultiFiles(prev => ({ ...prev, [questionId]: cachedFiles! }));
@@ -752,7 +769,7 @@ export default function ExamPage() {
           cachedCode = parsed.code || "";
           cachedTime = parsed.timestamp || 0;
         }
-      } catch {}
+      } catch { }
 
       if (primary) {
         let activeCode = primary.code;
@@ -799,7 +816,7 @@ export default function ExamPage() {
           toast.success("Loaded draft from offline backup.", { icon: "💾" });
           return;
         }
-      } catch {}
+      } catch { }
 
       const lang = defaultLang || "python";
       setLanguage(lang);
@@ -839,7 +856,7 @@ export default function ExamPage() {
             }
           }
         }
-      } catch {}
+      } catch { }
     }
   };
 
@@ -865,7 +882,7 @@ export default function ExamPage() {
         if (res.data.data.status === "timed_out") {
           handleTimeExpired();
         }
-      } catch {}
+      } catch { }
     }, 60000);
 
     return () => {
@@ -880,7 +897,7 @@ export default function ExamPage() {
     heartbeatRef.current = setInterval(async () => {
       try {
         await sessionsApi.heartbeat({ current_question_order: currentQ + 1 });
-      } catch {}
+      } catch { }
     }, 30000);
     return () => clearInterval(heartbeatRef.current!);
   }, [session, currentQ]);
@@ -899,14 +916,17 @@ export default function ExamPage() {
           files: currentFiles,
           timestamp: Date.now(),
         }));
-      } catch {}
+      } catch { }
 
       // 2. Persist to server via universal draft and code draft
       try {
         if (session) {
           await sessionsApi.saveAnswerDraft(session.id, {
             question_id: question.id,
-            answer: { files: currentFiles },
+            answer: {
+              files: currentFiles,
+              language: question.question_type === "django" ? "python" : (language || "python"),
+            },
           });
         }
         await sessionsApi.autosave({
@@ -940,7 +960,7 @@ export default function ExamPage() {
         language,
         timestamp: Date.now(),
       }));
-    } catch {}
+    } catch { }
 
     // 2. Persist to server
     try {
@@ -992,7 +1012,7 @@ export default function ExamPage() {
     try {
       const key = `exam_${examId}_uq_${questionId}_draft`;
       localStorage.setItem(key, JSON.stringify({ answer: payload, timestamp: Date.now() }));
-    } catch {}
+    } catch { }
     // 2. Persist to server
     try {
       await sessionsApi.saveAnswerDraft(session.id, { question_id: questionId, answer: payload });
@@ -1023,38 +1043,23 @@ export default function ExamPage() {
   const handleUniversalSubmitAnswer = async () => {
     if (!question || !session) return;
     const payload = universalAnswers[question.id] || {};
-    // Fix 1: Use ConfirmModal instead of window.confirm() to avoid triggering blur violation
-    setConfirmModal({
-      title: "Submit Answer",
-      message: `Submit your answer for "${question.title}"?\n\nYou can revisit this question before ending the exam.`,
-      confirmLabel: "Submit Answer",
-      variant: "neutral",
-      onConfirm: async () => {
-        setSubmittingObjective(true);
-        setSaveStatus("saving");
-        try {
-          await sessionsApi.saveAnswerDraft(session.id, { question_id: question.id, answer: payload });
-          const res = await sessionsApi.submitAnswer(session.id, { question_id: question.id, answer: payload });
-          const result: UniversalEvaluationResult = res.data.data || res.data;
-          setUniversalSubmissions(prev => ({ ...prev, [question.id]: result }));
-          setAnsweredQuestions(prev => new Set([...prev, question.id]));
-          setSaveStatus("saved");
-          if (result.is_correct === true) {
-            toast.success("✅ Correct!", { duration: 3000 });
-          } else if (result.is_correct === false) {
-            toast.error("❌ Incorrect.", { duration: 3000 });
-          } else {
-            toast.success("Answer submitted!", { duration: 3000 });
-          }
-        } catch (err: any) {
-          const msg = err?.response?.data?.errors?.detail || err?.response?.data?.detail || "Failed to submit answer.";
-          toast.error(msg);
-          setSaveStatus("error");
-        } finally {
-          setSubmittingObjective(false);
-        }
-      },
-    });
+    setSubmittingObjective(true);
+    setSaveStatus("saving");
+    try {
+      await sessionsApi.saveAnswerDraft(session.id, { question_id: question.id, answer: payload });
+      const res = await sessionsApi.submitAnswer(session.id, { question_id: question.id, answer: payload });
+      const result: UniversalEvaluationResult = res.data.data || res.data;
+      setUniversalSubmissions(prev => ({ ...prev, [question.id]: result }));
+      setAnsweredQuestions(prev => new Set([...prev, question.id]));
+      setSaveStatus("saved");
+      toast.success("Answer submitted!", { duration: 2500 });
+    } catch (err: any) {
+      const msg = err?.response?.data?.errors?.detail || err?.response?.data?.detail || "Failed to submit answer.";
+      toast.error(msg);
+      setSaveStatus("error");
+    } finally {
+      setSubmittingObjective(false);
+    }
   };
 
 
@@ -1085,6 +1090,7 @@ export default function ExamPage() {
     message: string,
     payload: Record<string, any> = {}
   ) => {
+    if (maxViolations === 0) return;
     // 1. Immediately trigger autosave before logging to preserve candidate code
     await triggerAutosave();
 
@@ -1094,14 +1100,18 @@ export default function ExamPage() {
         timestamp: new Date().toISOString(),
       });
       const data = res.data;
-      const newCount = typeof data.violation_count === "number" ? data.violation_count : (violations + 1);
       const maxLimit = typeof data.max_violations === "number" ? data.max_violations : maxViolations;
+      if (maxLimit === 0) {
+        setMaxViolations(0);
+        return;
+      }
+      const newCount = typeof data.violation_count === "number" ? data.violation_count : (violations + 1);
 
       setViolations(newCount);
       setMaxViolations(maxLimit);
 
       // Check if max violations reached
-      if (data.max_violations_reached || newCount >= maxLimit) {
+      if (data.max_violations_reached || (maxLimit > 0 && newCount >= maxLimit)) {
         setIsTerminated(true);
         setTerminationReason(
           data.message || `Maximum allowed security violations (${newCount}/${maxLimit}) exceeded. Your exam has been automatically submitted and flagged for administrator review.`
@@ -1109,7 +1119,7 @@ export default function ExamPage() {
         toast.error("🚨 Maximum violations reached! Exam auto-submitted.", { duration: 6000 });
         try {
           await sessionsApi.complete();
-        } catch {}
+        } catch { }
         setTimeout(() => {
           router.replace("/student/exams");
         }, 5000);
@@ -1135,7 +1145,7 @@ export default function ExamPage() {
     const onFullscreenChange = () => {
       const isFull = !!(document.fullscreenElement || (document as any).webkitFullscreenElement);
       setIsFullscreen(isFull);
-      if (!isFull && !loading && session && !isTerminated) {
+      if (!isFull && !loading && session && !isTerminated && maxViolations > 0) {
         setShowFullscreenModal(true);
         recordViolation(
           "fullscreen_exit",
@@ -1160,7 +1170,7 @@ export default function ExamPage() {
 
   // Security events: Tab switch, Blur, Focus, ContextMenu, Copy/Cut/Paste, DevTools
   useEffect(() => {
-    if (!session || isTerminated) return;
+    if (!session || isTerminated || maxViolations === 0) return;
 
     const onVisibilityChange = () => {
       if (document.hidden) {
@@ -1173,6 +1183,8 @@ export default function ExamPage() {
     };
 
     const onBlur = () => {
+      // Clicking inside the embedded VS Code or Live Preview iframe triggers blur on the parent window
+      if (document.activeElement?.tagName === "IFRAME") return;
       recordViolation(
         "window_blur",
         "Window Lost Focus",
@@ -1273,7 +1285,7 @@ export default function ExamPage() {
   // ─── Actions ─────────────────────────────────────────────────────────────────
   const handleTimeExpired = async () => {
     // Stop preview if running so the container is cleaned up
-    try { await previewPaneRef.current?.stopAndReset(); } catch {}
+    try { await previewPaneRef.current?.stopAndReset(); } catch { }
     toast.error("Time's up! Exam has ended.", { duration: 5000 });
     securityApi.logEvent("exam_time_expired", {});
     setTimeout(() => router.push("/student/exams"), 3000);
@@ -1285,7 +1297,7 @@ export default function ExamPage() {
       submitPollRef.current = null;
     }
     // Stop the current question's preview before navigating away
-    try { await previewPaneRef.current?.stopAndReset(); } catch {}
+    try { await previewPaneRef.current?.stopAndReset(); } catch { }
     // Sync VS Code workspace files if active
     if (vscodeWorkspaceRef.current) {
       try {
@@ -1296,7 +1308,7 @@ export default function ExamPage() {
             [question.id]: { ...(prev[question.id] || {}), ...latest },
           }));
         }
-      } catch {}
+      } catch { }
     }
     // Collapse preview pane when switching questions
     setPreviewWidth(0);
@@ -1386,24 +1398,24 @@ export default function ExamPage() {
             [question.id]: { ...(prev[question.id] || {}), ...latest },
           }));
         }
-      } catch {}
+      } catch { }
     }
 
     try {
       const res = await submissionsApi.run(
         isMultiFile
           ? {
-              question_id: question.id,
-              language: "python",
-              files: filesToRun,
-              stdin,
-            }
+            question_id: question.id,
+            language: "python",
+            files: filesToRun,
+            stdin,
+          }
           : {
-              question_id: question.id,
-              language,
-              code: currentCode,
-              stdin,
-            }
+            question_id: question.id,
+            language,
+            code: currentCode,
+            stdin,
+          }
       );
       const runId = res.data.data.run_request_id;
       // Poll for result
@@ -1465,7 +1477,7 @@ export default function ExamPage() {
                 [question.id]: { ...(prev[question.id] || {}), ...latest },
               }));
             }
-          } catch {}
+          } catch { }
         }
 
         triggerAutosave();
@@ -1474,15 +1486,15 @@ export default function ExamPage() {
           const res = await submissionsApi.submit(
             isMultiFile
               ? {
-                  question_id: question.id,
-                  language: "python",
-                  files: filesToSubmit,
-                }
+                question_id: question.id,
+                language: "python",
+                files: filesToSubmit,
+              }
               : {
-                  question_id: question.id,
-                  language,
-                  code: currentCode,
-                }
+                question_id: question.id,
+                language,
+                code: currentCode,
+              }
           );
           const subId = res.data.data.submission_id;
           toast.success("Submitted! Judging...");
@@ -1566,8 +1578,8 @@ export default function ExamPage() {
       variant: "danger",
       onConfirm: async () => {
         // Stop any active preview or vscode workspace before ending the exam
-        try { await previewPaneRef.current?.stopAndReset(); } catch {}
-        try { await vscodeWorkspaceRef.current?.stop(); } catch {}
+        try { await previewPaneRef.current?.stopAndReset(); } catch { }
+        try { await vscodeWorkspaceRef.current?.stop(); } catch { }
         await triggerAutosave();
         await sessionsApi.complete();
         toast.success("Exam submitted successfully!");
@@ -1601,7 +1613,7 @@ export default function ExamPage() {
               Institutional Exam Client Required
             </h1>
             <p className="text-xs text-slate-400 leading-relaxed">
-              This examination is protected and cannot be taken directly inside a standard web browser. 
+              This examination is protected and cannot be taken directly inside a standard web browser.
               You must launch the exam via the official Institutional Exam Client.
             </p>
           </div>
@@ -1742,7 +1754,7 @@ export default function ExamPage() {
                 <div className="flex items-center justify-between p-3 rounded-xl bg-[#0c1322] border border-[#1e2d47]">
                   <span className="text-slate-300">Anti-Cheat Monitor</span>
                   <span className="text-emerald-400 font-semibold flex items-center gap-1">
-                    <CheckCircle className="w-3.5 h-3.5" /> Armed (Max Strikes: {maxViolations})
+                    <CheckCircle className="w-3.5 h-3.5" /> {maxViolations === 0 ? "No Strike Limit" : `Armed (Max Strikes: ${maxViolations})`}
                   </span>
                 </div>
                 <div className="flex items-center justify-between p-3 rounded-xl bg-[#0c1322] border border-[#1e2d47]">
@@ -1794,15 +1806,15 @@ export default function ExamPage() {
   const rawLangs = question.question_type === "sql"
     ? ["sql"]
     : question.question_type === "django"
-    ? ["django"]
-    : question.allowed_languages || exam.allowed_languages || ["python"];
+      ? ["django"]
+      : question.allowed_languages || exam.allowed_languages || ["python"];
   const langs = Array.isArray(rawLangs) && rawLangs.length > 0 ? rawLangs : ["python"];
   const isDanger = secondsLeft < 300;
 
   return (
-    <div className="dark h-screen max-h-screen flex flex-col bg-[#0a0e1a] text-slate-100 overflow-hidden">
+    <div className={`h-screen max-h-screen flex flex-col overflow-hidden ${examTheme === "dark" ? "dark exam-dark-mode bg-[#0a0e1a] text-slate-100" : "exam-light-mode bg-[#f8fafc] text-slate-900"}`}>
       {/* ── Top Bar ─────────────────────────────────────────────────────────── */}
-      <header className="h-14 border-b border-[#1e2d47] bg-[#0a0e1a]/95 backdrop-blur flex items-center px-4 gap-4 sticky top-0 z-50">
+      <header className="h-14 border-b border-slate-200 bg-white/95 backdrop-blur flex items-center px-4 gap-3 sticky top-0 z-50">
         {/* University logo + Exam title */}
         <div className="flex items-center gap-3 flex-1 min-w-0">
           <img
@@ -1810,66 +1822,81 @@ export default function ExamPage() {
             alt="RU Logo"
             className="h-7 w-7 object-contain shrink-0"
           />
-          <div className="min-w-0">
-            <span className="text-sm font-bold text-slate-100 truncate block">{exam.title}</span>
-            <span className="text-[10px] text-red-500 font-semibold block uppercase tracking-wider">Candidate Workspace</span>
+          <div className="min-w-0 flex items-center gap-2.5">
+            <span className="text-sm font-bold text-slate-900 truncate">{exam.title}</span>
+            <span className="hidden md:inline-flex text-[11px] text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-full font-semibold shrink-0">Candidate Workspace</span>
           </div>
         </div>
 
         {/* Timer */}
-        <div className={`flex items-center gap-2 px-4 py-1.5 rounded-xl border font-mono text-sm font-bold
+        <div className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl border font-mono text-sm font-bold
           ${isDanger
-            ? "border-rose-500/50 bg-rose-900/20 text-rose-400 animate-pulse"
-            : "border-[#1e2d47] bg-[#0f1629] text-slate-200"
+            ? "border-rose-300 bg-rose-50 text-rose-700 animate-pulse"
+            : "border-slate-200 bg-slate-50 text-slate-900"
           }`}>
-          <Clock className="w-3.5 h-3.5" />
+          <Clock className="w-3.5 h-3.5 text-slate-600" />
           {formatTime(secondsLeft)}
         </div>
 
-        {/* Anti-Cheat Violations Badge */}
-        <div
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold font-mono transition-all ${
-            violations === 0
-              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
-              : violations >= maxViolations - 1
-              ? "border-destructive/60 bg-destructive/20 text-destructive animate-pulse"
-              : "border-amber-500/40 bg-amber-500/15 text-amber-500"
-          }`}
-          title={`Anti-Cheat Violations: ${violations} of ${maxViolations} permitted strikes`}
+        {/* Anti-Cheat Violations Badge (hidden when max_violations === 0) */}
+        {maxViolations > 0 && (
+          <div
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold font-mono transition-all ${violations === 0
+                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                : violations >= maxViolations - 1
+                  ? "border-rose-300 bg-rose-50 text-rose-700 animate-pulse"
+                  : "border-amber-300 bg-amber-50 text-amber-700"
+              }`}
+            title={`Anti-Cheat Violations: ${violations} of ${maxViolations} permitted strikes`}
+          >
+            <ShieldAlert className="w-3.5 h-3.5" />
+            <span>Strikes: {violations} / {maxViolations}</span>
+          </div>
+        )}
+
+        {/* Light / Dark Mode Toggle */}
+        <button
+          type="button"
+          onClick={toggleExamTheme}
+          className={`flex items-center justify-center p-2 rounded-xl border transition-colors cursor-pointer ${examTheme === "dark"
+              ? "border-slate-700 bg-slate-800 hover:bg-slate-700 text-amber-300"
+              : "border-slate-200 bg-white hover:bg-slate-50 text-slate-700"
+            }`}
+          title={examTheme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+          aria-label={examTheme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
         >
-          <ShieldAlert className="w-3.5 h-3.5" />
-          <span>Strikes: {violations} / {maxViolations}</span>
-        </div>
+          {examTheme === "dark" ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+        </button>
 
         {/* Fullscreen Button */}
         <button
           onClick={enterFullscreen}
-          className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#1e2d47] bg-[#0f1629] hover:bg-[#151f38] text-xs font-medium text-slate-300 transition-colors cursor-pointer"
+          className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 transition-colors cursor-pointer"
           title="Toggle Fullscreen"
         >
-          <Maximize className="w-3.5 h-3.5 text-red-500" /> Fullscreen
+          <Maximize className="w-3.5 h-3.5 text-blue-600" /> Fullscreen
         </button>
 
         {/* Save status */}
-        <div className="text-xs flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[#1e2d47] bg-[#0f1629]/60 font-medium">
+        <div className="text-xs flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 font-medium">
           {saveStatus === "saving" && (
-            <span className="flex items-center gap-1.5 text-slate-400">
-              <Loader2 className="w-3 h-3 animate-spin text-red-500" /> Saving...
+            <span className="flex items-center gap-1.5 text-slate-600">
+              <Loader2 className="w-3 h-3 animate-spin text-blue-600" /> Saving...
             </span>
           )}
           {saveStatus === "saved" && (
-            <span className="flex items-center gap-1.5 text-emerald-400 font-semibold">
-              <CheckCircle className="w-3 h-3" /> Saved ✓
+            <span className="flex items-center gap-1.5 text-emerald-700 font-semibold">
+              <CheckCircle className="w-3 h-3" /> Autosaved
             </span>
           )}
           {saveStatus === "unsaved" && (
-            <span className="flex items-center gap-1.5 text-amber-400">
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" /> Unsaved
+            <span className="flex items-center gap-1.5 text-amber-700">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" /> Unsaved
             </span>
           )}
           {saveStatus === "error" && (
-            <span className="flex items-center gap-1.5 text-rose-400 font-semibold animate-pulse">
-              <AlertCircle className="w-3.5 h-3.5" /> Connection lost — retrying...
+            <span className="flex items-center gap-1.5 text-rose-700 font-semibold animate-pulse">
+              <AlertCircle className="w-3.5 h-3.5" /> Retrying...
             </span>
           )}
         </div>
@@ -1877,15 +1904,15 @@ export default function ExamPage() {
         {/* End exam */}
         <button
           onClick={handleCompleteExam}
-          className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-rose-400 border border-[#1e2d47] hover:border-rose-500/40 bg-[#0f1629] hover:bg-rose-950/30 px-3 py-1.5 rounded-xl transition-all cursor-pointer"
+          className="flex items-center gap-1.5 text-xs text-white bg-[#2563eb] hover:bg-blue-700 px-4 py-1.5 rounded-xl transition-all font-semibold shadow-sm cursor-pointer"
         >
-          <LogOut className="w-3.5 h-3.5" /> End Exam
+          <LogOut className="w-3.5 h-3.5" /> Submit Exam
         </button>
       </header>
 
       <div className="flex flex-1 min-h-0">
         {/* ── Question Nav Sidebar ──────────────────────────────────────────── */}
-        <aside className="w-14 border-r border-[#1e2d47] bg-[#0c1220] flex flex-col items-center py-4 gap-2">
+        <aside className="w-14 border-r border-slate-200 bg-white flex flex-col items-center py-4 gap-2">
           {exam.questions.map((q, i) => {
             const isCurrent = i === currentQ;
             const isAnswered = answeredQuestions.has(q.id) || !!universalSubmissions[q.id];
@@ -1895,10 +1922,9 @@ export default function ExamPage() {
                 onClick={() => handleQuestionChange(i)}
                 title={isAnswered ? `Q${q.order} — Answered` : `Q${q.order} — Not answered yet`}
                 className={`relative w-8 h-8 rounded-full text-xs font-semibold transition-all cursor-pointer flex items-center justify-center
-                  ${
-                    isCurrent
-                      ? "bg-[#CC0033] text-white font-bold shadow-md"
-                      : isAnswered
+                  ${isCurrent
+                    ? "bg-[#CC0033] text-white font-bold shadow-md"
+                    : isAnswered
                       ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/20"
                       : "text-slate-500 hover:text-slate-300 hover:bg-[#151f38]/60"
                   }`}
@@ -1919,11 +1945,11 @@ export default function ExamPage() {
           <div
             id="exam-question-panel"
             style={{ width: `${questionPaneWidth}px` }}
-            className="shrink-0 border-r border-[#1e2d47] overflow-y-auto p-5 space-y-5"
+            className="shrink-0 border-r border-slate-200 bg-white overflow-y-auto p-5 space-y-5"
           >
             <div>
               <div className="flex items-center gap-2 mb-3">
-                <span className="text-xs text-slate-500 bg-[#0f1629] px-2 py-0.5 rounded-md border border-[#1e2d47]">
+                <span className="text-xs text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200 font-medium">
                   Q{question.order} · {question.marks} marks
                 </span>
                 {question.question_type && QUESTION_TYPE_TAGS[question.question_type] && (
@@ -1937,23 +1963,23 @@ export default function ExamPage() {
                   </span>
                 )}
               </div>
-              <h2 className="text-lg font-bold text-slate-100">{question.title}</h2>
+              <h2 className="text-lg font-bold text-slate-900">{question.title}</h2>
             </div>
 
-            <div className="prose prose-invert prose-sm max-w-none">
-              <div className="text-slate-300 text-sm leading-relaxed whitespace-pre-wrap">
+            <div className="prose prose-sm max-w-none">
+              <div className="text-slate-700 text-sm leading-relaxed whitespace-pre-wrap">
                 {question.statement}
               </div>
               {question.input_format && (
                 <div className="mt-4">
-                  <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Input Format</h4>
-                  <p className="text-slate-400 text-sm">{question.input_format}</p>
+                  <h4 className="text-xs font-semibold text-slate-600 uppercase tracking-wider mb-2">Input Format</h4>
+                  <p className="text-slate-700 text-sm">{question.input_format}</p>
                 </div>
               )}
               {question.output_format && (
                 <div className="mt-4">
-                  <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Output Format</h4>
-                  <p className="text-slate-400 text-sm">{question.output_format}</p>
+                  <h4 className="text-xs font-semibold text-slate-600 uppercase tracking-wider mb-2">Output Format</h4>
+                  <p className="text-slate-700 text-sm">{question.output_format}</p>
                 </div>
               )}
               {question.constraints && (
@@ -1972,7 +1998,7 @@ export default function ExamPage() {
                   {question.sample_input && (
                     <div>
                       <p className="text-xs text-slate-500 mb-1">Input</p>
-                      <pre className="bg-[#0f1629] border border-[#1e2d47] rounded-lg p-3 text-xs text-slate-300 font-mono overflow-auto">
+                      <pre className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs text-slate-800 font-mono overflow-auto">
                         {question.sample_input}
                       </pre>
                     </div>
@@ -1980,7 +2006,7 @@ export default function ExamPage() {
                   {question.sample_output && (
                     <div>
                       <p className="text-xs text-slate-500 mb-1">Output</p>
-                      <pre className="bg-[#0f1629] border border-[#1e2d47] rounded-lg p-3 text-xs text-slate-300 font-mono overflow-auto">
+                      <pre className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs text-slate-800 font-mono overflow-auto">
                         {question.sample_output}
                       </pre>
                     </div>
@@ -2025,75 +2051,36 @@ export default function ExamPage() {
             {isCodingQuestion ? (
               <>
                 {/* Editor toolbar */}
-                <div className="h-12 border-b border-[#1e2d47] bg-[#0a0e1a] flex items-center px-4 gap-3 shrink-0">
-                  {isMultiFile ? (
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-xs px-2.5 py-1 rounded-lg bg-blue-500/15 text-blue-400 border border-blue-500/30 font-semibold font-mono flex items-center gap-1.5 shrink-0">
-                        <Folder className="w-3.5 h-3.5" /> Project
-                      </span>
-                      {/* Editor mode toggle */}
-                      <div className="flex items-center bg-[#0f1629] p-0.5 rounded-lg border border-[#1e2d47] shrink-0">
-                        <button
-                          onClick={() => setMultiFileEditorMode("vscode")}
-                          className={`px-2 py-0.5 rounded text-[11px] font-semibold flex items-center gap-1 transition-all cursor-pointer ${
-                            multiFileEditorMode === "vscode"
-                              ? "bg-blue-600 text-white shadow-xs"
-                              : "text-slate-400 hover:text-slate-200"
-                          }`}
-                          title="Full VS Code IDE with file tree & integrated terminal"
-                        >
-                          <Code2 className="w-3 h-3" />
-                          <span>VS Code</span>
-                        </button>
-                        <button
-                          onClick={() => setMultiFileEditorMode("classic")}
-                          className={`px-2 py-0.5 rounded text-[11px] font-semibold flex items-center gap-1 transition-all cursor-pointer ${
-                            multiFileEditorMode === "classic"
-                              ? "bg-[#1e2d47] text-white shadow-xs"
-                              : "text-slate-400 hover:text-slate-200"
-                          }`}
-                          title="Classic Monaco editor view"
-                        >
-                          <FileText className="w-3 h-3" />
-                          <span>Classic</span>
-                        </button>
-                      </div>
-                      {multiFileEditorMode === "classic" && currentActiveFile && (
-                        <span className="text-[11px] text-slate-400 font-mono truncate">
-                          {currentActiveFile}
-                        </span>
-                      )}
-                    </div>
-                  ) : (
+                <div className="h-12 border-b border-slate-200 bg-white flex items-center px-4 gap-3 shrink-0">
+                  {isMultiFile ? null : (
                     <div className="flex items-center gap-2">
                       <select
                         value={language}
                         onChange={e => handleLanguageChange(e.target.value)}
-                        className="text-xs bg-[#0f1629] border border-[#1e2d47] text-slate-200 rounded-xl px-3 py-1.5 focus:outline-none focus:border-blue-500 font-mono cursor-pointer shadow-xs"
+                        className="text-xs bg-white border border-slate-200 text-slate-900 rounded-xl px-3 py-1.5 focus:outline-none focus:border-blue-500 font-mono cursor-pointer shadow-xs"
                       >
                         {langs.map(lang => (
                           <option key={lang} value={lang}>{CANONICAL_LANG_NAMES[lang] || lang}</option>
                         ))}
                       </select>
                       {question?.type_config?.starter_code && (
-                        <span className="hidden sm:inline-flex items-center gap-1 text-[10px] bg-blue-500/15 text-blue-400 border border-blue-500/30 px-2 py-0.5 rounded-full font-mono">
+                        <span className="hidden sm:inline-flex items-center gap-1 text-[10px] bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full font-mono">
                           Starter Code
                         </span>
                       )}
                     </div>
                   )}
                   <span className="flex-1" />
-                  {/* Preview toggle — opens/closes the preview pane; Django multi-file classic mode only */}
-                  {isMultiFile && multiFileEditorMode === "classic" && (
+                  {/* Preview toggle — opens/closes the preview pane for Django multi-file questions */}
+                  {isMultiFile && (
                     <button
                       id="preview-toggle-btn"
                       onClick={() => setPreviewWidth(w => w > 0 ? 0 : 420)}
                       title={previewWidth > 0 ? "Hide preview pane" : "Open preview pane"}
-                      className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-xl border transition-all cursor-pointer font-semibold ${
-                        previewWidth > 0
-                          ? "bg-violet-500/15 text-violet-300 border-violet-500/30 hover:bg-violet-500/20"
-                          : "text-slate-400 hover:text-slate-200 border-[#1e2d47] hover:border-slate-600 bg-[#0f1629]"
-                      }`}
+                      className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-xl border transition-all cursor-pointer font-semibold ${previewWidth > 0
+                          ? "bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100"
+                          : "text-slate-600 hover:text-slate-900 border-slate-200 hover:border-slate-300 bg-white"
+                        }`}
                     >
                       <Monitor className="w-3.5 h-3.5" />
                       Preview
@@ -2101,14 +2088,14 @@ export default function ExamPage() {
                   )}
                   <button
                     onClick={() => triggerAutosave()}
-                    className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-200 border border-[#1e2d47] bg-[#0f1629] hover:bg-[#151f38] px-3 py-1.5 rounded-xl transition-colors cursor-pointer"
+                    className="flex items-center gap-1.5 text-xs text-slate-700 hover:text-slate-900 border border-slate-200 bg-white hover:bg-slate-50 px-3 py-1.5 rounded-xl transition-colors cursor-pointer"
                   >
                     <Save className="w-3.5 h-3.5" /> Save
                   </button>
                   <button
                     onClick={handleRun}
                     disabled={runLoading || submitLoading || (secondsLeft !== null && secondsLeft <= 0)}
-                    className="flex items-center gap-1.5 text-xs bg-[#0f1629] hover:bg-[#151f38] border border-emerald-500/40 hover:border-emerald-500/70 text-emerald-400 px-3.5 py-1.5 rounded-xl transition-all font-semibold disabled:opacity-50 cursor-pointer shadow-xs disabled:cursor-not-allowed"
+                    className="flex items-center gap-1.5 text-xs bg-[#2563eb] hover:bg-blue-700 text-white px-3.5 py-1.5 rounded-xl transition-all font-semibold disabled:opacity-50 cursor-pointer shadow-xs disabled:cursor-not-allowed"
                     title={secondsLeft !== null && secondsLeft <= 0 ? "Session expired" : "Run code against custom input"}
                   >
                     {runLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
@@ -2117,7 +2104,7 @@ export default function ExamPage() {
                   <button
                     onClick={handleSubmit}
                     disabled={submitLoading || runLoading || (secondsLeft !== null && secondsLeft <= 0)}
-                    className="flex items-center gap-1.5 text-xs bg-[#CC0033] hover:bg-[#a8002a] text-white px-4 py-1.5 rounded-xl transition-all font-semibold disabled:opacity-50 shadow-md cursor-pointer disabled:cursor-not-allowed"
+                    className="flex items-center gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-1.5 rounded-xl transition-all font-semibold disabled:opacity-50 shadow-sm cursor-pointer disabled:cursor-not-allowed"
                     title={secondsLeft !== null && secondsLeft <= 0 ? "Session expired" : "Submit solution for scoring"}
                   >
                     {submitLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
@@ -2144,19 +2131,28 @@ export default function ExamPage() {
                 {/* Monaco Editor / Multi-file Workspace */}
                 {isMultiFile ? (
                   multiFileEditorMode === "vscode" ? (
-                    <div className="flex-1 min-h-0 relative">
-                      <VSCodeWorkspace
-                        key={`vscode-${question.id}`}
-                        ref={vscodeWorkspaceRef}
-                        questionId={question.id}
-                        initialFiles={currentProjectFiles}
-                        onFilesUpdate={(files) => {
-                          setMultiFiles((prev: Record<number, Record<string, string>>) => ({
-                            ...prev,
-                            [question.id]: { ...(prev[question.id] || {}), ...files },
-                          }));
-                        }}
-                      />
+                    <div className="flex-1 min-h-0 flex relative">
+                      <div className="flex-1 min-w-0 relative">
+                        <VSCodeWorkspace
+                          key={`vscode-${question.id}`}
+                          ref={vscodeWorkspaceRef}
+                          questionId={question.id}
+                          initialFiles={currentProjectFiles}
+                          onFilesUpdate={(files) => {
+                            setMultiFiles((prev: Record<number, Record<string, string>>) => ({
+                              ...prev,
+                              [question.id]: { ...(prev[question.id] || {}), ...files },
+                            }));
+                          }}
+                        />
+                      </div>
+                      {previewWidth > 0 && session && (
+                        <div className="w-[42%] min-w-[320px] shrink-0 h-full">
+                          <DjangoLivePreviewPanel
+                            baseUrl={`/ws-proxy/vscode/exam_${session.id}_q_${question.id}/preview/`}
+                          />
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <ResizablePanes
@@ -2272,13 +2268,13 @@ export default function ExamPage() {
                   />
                 )}
 
-                {/* Input / Output Panel */}
+                {/* Input / Output Panel (hidden for Django multi-file questions which use VS Code Terminal & Preview) */}
                 <div
                   id="exam-output-panel"
                   style={{ height: isOutputCollapsed ? "36px" : `${outputPaneHeight}px` }}
-                  className="shrink-0 border-t border-[#1e2d47] flex flex-col transition-[height] duration-150 ease-out"
+                  className={isMultiFile ? "hidden" : "shrink-0 border-t border-slate-200 bg-white flex flex-col transition-[height] duration-150 ease-out"}
                 >
-                  <div className="flex items-center gap-1 border-b border-[#1e2d47] bg-[#0f1629] px-4 h-9 shrink-0">
+                  <div className="flex items-center gap-1 border-b border-slate-200 bg-slate-50 px-4 h-9 shrink-0">
                     <button
                       onClick={() => {
                         setOutputTab("output");
@@ -2290,7 +2286,7 @@ export default function ExamPage() {
                       className={`text-xs px-3 py-2 border-b-2 transition-colors ${outputTab === "output"
                         ? "border-blue-500 text-blue-400"
                         : "border-transparent text-slate-500 hover:text-slate-300"
-                      }`}
+                        }`}
                     >
                       <Terminal className="w-3.5 h-3.5 inline mr-1" />Custom Input / Output
                     </button>
@@ -2305,7 +2301,7 @@ export default function ExamPage() {
                       className={`text-xs px-3 py-2 border-b-2 transition-colors ${outputTab === "verdict"
                         ? "border-blue-500 text-blue-400"
                         : "border-transparent text-slate-500 hover:text-slate-300"
-                      }`}
+                        }`}
                     >
                       <BookOpen className="w-3.5 h-3.5 inline mr-1" />Submit Verdict
                     </button>
@@ -2340,7 +2336,7 @@ export default function ExamPage() {
                             style={{ width: `${stdinPaneWidth}px` }}
                             className="shrink-0 flex flex-col min-w-0"
                           >
-                            <p className="text-xs text-slate-600 px-3 py-1.5 border-b border-[#1e2d47]">stdin</p>
+                            <p className="text-xs text-slate-600 font-medium px-3 py-1.5 border-b border-slate-200 bg-slate-50">stdin</p>
                             <textarea
                               value={stdin}
                               onChange={e => setStdin(e.target.value)}
@@ -2360,7 +2356,7 @@ export default function ExamPage() {
                             id="output-stdout-pane"
                             className="flex-1 flex flex-col overflow-auto min-w-0"
                           >
-                            <p className="text-xs text-slate-600 px-3 py-1.5 border-b border-[#1e2d47] shrink-0">stdout</p>
+                            <p className="text-xs text-slate-600 font-medium px-3 py-1.5 border-b border-slate-200 bg-slate-50 shrink-0">stdout</p>
                             {runLoading ? (
                               <div className="flex-1 flex items-center justify-center">
                                 <Loader2 className="w-5 h-5 text-blue-500 animate-spin" />
@@ -2433,7 +2429,7 @@ export default function ExamPage() {
       </div>
 
       {/* ── Fullscreen Enforcement Overlay ── */}
-      {showFullscreenModal && !isTerminated && (
+      {showFullscreenModal && !isTerminated && maxViolations > 0 && (
         <div className="fixed inset-0 z-50 bg-background/90 backdrop-blur-md flex items-center justify-center p-4">
           <div className="bg-card border-2 border-primary/40 rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl text-center space-y-5 animate-in fade-in zoom-in duration-200">
             <div className="w-16 h-16 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center mx-auto text-primary">
