@@ -204,12 +204,24 @@ class ExamSession(models.Model):
             self.status = locked.status
             self.completed_at = locked.completed_at
 
-            # Auto-create graded submissions from latest autosaved drafts
+            # Auto-create graded submissions from latest autosaved coding drafts only
             try:
+                from exams.models import QuestionType
+                from execution.models import ExecutionJob
                 from submissions.models import Submission, SubmissionVerdict
                 from execution.tasks import execute_submission
 
-                drafts = locked.code_drafts.select_related("question").all()
+                drafts = (
+                    locked.code_drafts
+                    .select_related("question")
+                    .filter(
+                        question__question_type__in=(
+                            QuestionType.CODING,
+                            QuestionType.SQL,
+                            QuestionType.DJANGO,
+                        )
+                    )
+                )
                 seen_questions = set()
                 for draft in drafts:
                     if draft.question_id in seen_questions:
@@ -224,12 +236,19 @@ class ExamSession(models.Model):
                         language=draft.language,
                         code=draft.code,
                         verdict=SubmissionVerdict.PENDING,
+                        status="PENDING",
+                        max_score=draft.question.marks,
+                    )
+                    job = ExecutionJob.objects.create(
+                        job_type=ExecutionJob.JobType.SUBMIT,
+                        submission=sub,
                     )
                     try:
                         task = execute_submission.apply_async(args=[sub.pk], queue="execution")
-                        sub.celery_task_id = task.id
-                        sub.save(update_fields=["celery_task_id"])
+                        ExecutionJob.objects.filter(pk=job.pk).update(celery_task_id=task.id)
+                        Submission.objects.filter(pk=sub.pk).update(celery_task_id=task.id)
                     except Exception as exc:
+                        job.mark_failed(f"Failed to queue auto-submission: {exc}")
                         logger.warning("Failed to queue auto-submission %d: %s", sub.pk, exc)
             except Exception as e:
                 logger.error("Error generating submissions during auto_submit: %s", e)
@@ -325,12 +344,24 @@ class ExamSession(models.Model):
             self.is_flagged = locked.is_flagged
             self.flag_reason = locked.flag_reason
 
-            # Convert latest CodeDrafts into Submissions
+            # Convert latest coding CodeDrafts into Submissions
             try:
+                from exams.models import QuestionType
+                from execution.models import ExecutionJob
                 from submissions.models import Submission, SubmissionVerdict
                 from execution.tasks import execute_submission
 
-                drafts = locked.code_drafts.select_related("question").all()
+                drafts = (
+                    locked.code_drafts
+                    .select_related("question")
+                    .filter(
+                        question__question_type__in=(
+                            QuestionType.CODING,
+                            QuestionType.SQL,
+                            QuestionType.DJANGO,
+                        )
+                    )
+                )
                 seen_questions = set()
                 for draft in drafts:
                     if draft.question_id in seen_questions:
@@ -347,12 +378,19 @@ class ExamSession(models.Model):
                         language=draft.language,
                         code=draft.code,
                         verdict=SubmissionVerdict.PENDING,
+                        status="PENDING",
+                        max_score=draft.question.marks,
+                    )
+                    job = ExecutionJob.objects.create(
+                        job_type=ExecutionJob.JobType.SUBMIT,
+                        submission=sub,
                     )
                     try:
                         task = execute_submission.apply_async(args=[sub.pk], queue="execution")
-                        sub.celery_task_id = task.id
-                        sub.save(update_fields=["celery_task_id"])
+                        ExecutionJob.objects.filter(pk=job.pk).update(celery_task_id=task.id)
+                        Submission.objects.filter(pk=sub.pk).update(celery_task_id=task.id)
                     except Exception as exc:
+                        job.mark_failed(f"Failed to queue flagged submission: {exc}")
                         logger.warning("Failed to queue flagged submission %d: %s", sub.pk, exc)
             except Exception as e:
                 logger.error("Error generating submissions during flag_and_submit: %s", e)
