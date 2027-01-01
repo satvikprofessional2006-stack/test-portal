@@ -244,6 +244,27 @@ def start_vscode_container(
 
     # 2. Prepare workspace directory
     os.makedirs(workspace_dir, exist_ok=True)
+    # Apply locked-down UI settings for students only; faculty get full VS Code features
+    if not session_token.startswith("faculty_"):
+        try:
+            vscode_cfg_dir = os.path.join(workspace_dir, ".vscode")
+            os.makedirs(vscode_cfg_dir, exist_ok=True)
+            settings_path = os.path.join(vscode_cfg_dir, "settings.json")
+            if not os.path.exists(settings_path):
+                import json
+                with open(settings_path, "w", encoding="utf-8") as sf:
+                    json.dump({
+                        "window.commandCenter": False,
+                        "workbench.layoutControl.enabled": False,
+                        "editor.minimap.enabled": False,
+                        "git.enabled": False,
+                        "extensions.autoCheckUpdates": False,
+                        "extensions.ignoreRecommendations": True,
+                        "workbench.startupEditor": "none",
+                        "files.exclude": {"**/.vscode": True},
+                    }, sf, indent=2)
+        except Exception:
+            pass
     try:
         os.chmod(os.path.dirname(workspace_dir), 0o777)
         os.chmod(workspace_dir, 0o777)
@@ -299,6 +320,7 @@ def start_vscode_container(
         VSCODE_IMAGE,
         "--host", "0.0.0.0",
         "--port", "3000",
+        "--server-base-path", f"/ws-proxy/vscode/{session_token}",
         "--connection-token", connection_token,
         "--telemetry-level", "off",
         "--default-folder", "/workspace",
@@ -325,8 +347,42 @@ def start_vscode_container(
         if not container_ip:
             container_ip = _get_container_internal_ip(docker_bin, container_name)
 
-        # Prefer internal IP health check (works from inside Docker)
+        # Prefer internal IP health check (works when worker shares the network)
+        is_ready = False
         if container_ip and _check_vscode_health_by_ip(container_ip, 3000):
+            is_ready = True
+        else:
+            # Per-session network isolates VS Code from worker; probe TCP port inside the container
+            # (curl -f fails on HTTP 403 because OpenVSCode requires --connection-token on /)
+            try:
+                probe = subprocess.run(
+                    [docker_bin, "exec", container_name, "python3", "-c",
+                     "import socket; s=socket.create_connection(('127.0.0.1',3000),1); s.close()"],
+                    capture_output=True, timeout=3,
+                )
+                is_ready = (probe.returncode == 0)
+            except Exception:
+                is_ready = False
+
+        if container_ip and is_ready:
+            # Install transparent python wrapper so `python manage.py runserver` binds 0.0.0.0:8000
+            try:
+                bashrc_snippet = (
+                    "\npython() {\n"
+                    "  if [ \"$1\" = \"manage.py\" ] && [ \"$2\" = \"runserver\" ] && [ \"$#\" -eq 2 ]; then\n"
+                    "    command python3 manage.py runserver 0.0.0.0:8000\n"
+                    "  else\n"
+                    "    command python3 \"$@\"\n"
+                    "  fi\n"
+                    "}\n"
+                )
+                subprocess.run(
+                    [docker_bin, "exec", container_name, "sh", "-c",
+                     f"grep -q 'runserver 0.0.0.0:8000' ~/.bashrc 2>/dev/null || printf %s '{bashrc_snippet}' >> ~/.bashrc"],
+                    capture_output=True, timeout=3,
+                )
+            except Exception:
+                pass
             logger.info(
                 "VS Code container %s ready — internal IP %s, host port %s",
                 container_name, container_ip, assigned_port,

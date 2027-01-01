@@ -25,6 +25,11 @@ from .vscode_views import (
     VSCodeFilesView,
     VSCodeStopView,
     VSCodeAuthCheckView,
+    VSCodeAuthorStartView,
+    VSCodeAuthorStatusView,
+    VSCodeAuthorSyncView,
+    VSCodeAuthorStopView,
+    VSCodeAuthorTestView,
 )
 from .vscode_proxy import VSCodeProxyView
 
@@ -45,6 +50,12 @@ urlpatterns = [
     path("vscode/files/",   VSCodeFilesView.as_view(),   name="vscode-files"),
     path("vscode/stop/",       VSCodeStopView.as_view(),      name="vscode-stop"),
     path("vscode/auth-check/", VSCodeAuthCheckView.as_view(), name="vscode-auth-check"),
+    # Faculty Authoring VS Code endpoints (full VS Code features)
+    path("vscode/author/start/",  VSCodeAuthorStartView.as_view(),  name="vscode-author-start"),
+    path("vscode/author/status/", VSCodeAuthorStatusView.as_view(), name="vscode-author-status"),
+    path("vscode/author/sync/",   VSCodeAuthorSyncView.as_view(),   name="vscode-author-sync"),
+    path("vscode/author/stop/",   VSCodeAuthorStopView.as_view(),   name="vscode-author-stop"),
+    path("vscode/author/test/",   VSCodeAuthorTestView.as_view(),   name="vscode-author-test"),
     path("vscode/proxy/<str:session_token>/", VSCodeProxyView.as_view(), {"subpath": ""}, name="exec-vscode-proxy-root"),
     path("vscode/proxy/<str:session_token>", VSCodeProxyView.as_view(), {"subpath": ""}, name="exec-vscode-proxy-root-noslash"),
     path("vscode/proxy/<str:session_token>/<path:subpath>", VSCodeProxyView.as_view(), name="exec-vscode-proxy"),

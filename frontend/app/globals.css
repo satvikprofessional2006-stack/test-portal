@@ -474,3 +474,151 @@ html:not(.dark) .text-cyan-400,
 html:not(.dark) .text-cyan-300 {
   color: #0e7490 !important;
 }
+
+/* ── Exam Workspace Light / Dark Mode Sync ───────────────────────────────── */
+.exam-light-mode [class*="bg-[#0a0e1a]"],
+.exam-light-mode [class*="bg-[#0c1220]"],
+.exam-light-mode [class*="bg-[#0c1322]"],
+.exam-light-mode [class*="bg-[#0f1629]"],
+.exam-light-mode [class*="bg-[#080c17]"] {
+  background-color: #ffffff !important;
+}
+.exam-light-mode [class*="border-[#1e2d47]"] {
+  border-color: #e2e8f0 !important;
+}
+.exam-light-mode [class*="text-slate-100"],
+.exam-light-mode [class*="text-slate-200"] {
+  color: #0f172a !important;
+}
+.exam-light-mode [class*="text-slate-300"],
+.exam-light-mode [class*="text-slate-400"] {
+  color: #334155 !important;
+}
+
+.exam-dark-mode header,
+.exam-dark-mode aside,
+.exam-dark-mode #exam-question-panel {
+  background-color: #0a0e1a !important;
+  border-color: #1e2d47 !important;
+  color: #f1f5f9 !important;
+}
+.exam-dark-mode header .text-slate-900,
+.exam-dark-mode #exam-question-panel .text-slate-900,
+.exam-dark-mode #exam-question-panel .text-slate-700 {
+  color: #f1f5f9 !important;
+}
+.exam-dark-mode #exam-question-panel .text-slate-600 {
+  color: #94a3b8 !important;
+}
+
+/* Catch remaining dark Tailwind slate surfaces & inputs in Light Mode */
+.exam-light-mode [class*="bg-[#060"],
+.exam-light-mode [class*="bg-[#070"],
+.exam-light-mode [class*="bg-[#080"],
+.exam-light-mode [class*="bg-[#090"],
+.exam-light-mode [class*="bg-[#0a0"],
+.exam-light-mode [class*="bg-[#0b1"],
+.exam-light-mode [class*="bg-[#0c1"],
+.exam-light-mode [class*="bg-[#0d1"],
+.exam-light-mode [class*="bg-[#0e1"],
+.exam-light-mode [class*="bg-[#0f1"],
+.exam-light-mode [class*="bg-[#101"],
+.exam-light-mode [class*="bg-[#111"],
+.exam-light-mode [class*="bg-[#131"],
+.exam-light-mode [class*="bg-[#151"],
+.exam-light-mode [class*="bg-slate-9"],
+.exam-light-mode [class*="bg-slate-8"] {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+}
+.exam-light-mode input,
+.exam-light-mode textarea,
+.exam-light-mode select {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+.exam-light-mode input::placeholder,
+.exam-light-mode textarea::placeholder {
+  color: #64748b !important;
+}
+
+/* Sync remaining light pills, editor toolbar, sample boxes, and verdict panel in Dark Mode */
+.exam-dark-mode .bg-white,
+.exam-dark-mode .bg-slate-50,
+.exam-dark-mode .bg-slate-100 {
+  background-color: #0f1629 !important;
+  border-color: #1e2d47 !important;
+  color: #f1f5f9 !important;
+}
+.exam-dark-mode .text-slate-900,
+.exam-dark-mode .text-slate-800,
+.exam-dark-mode .text-slate-700 {
+  color: #f1f5f9 !important;
+}
+.exam-dark-mode .text-slate-600 {
+  color: #94a3b8 !important;
+}
+.exam-dark-mode .border-slate-200 {
+  border-color: #1e2d47 !important;
+}
+
+/* Fix Save/Sync & Restart button contrast in Light Mode inside VS Code header */
+.exam-light-mode button[class*="bg-slate-8"],
+.exam-light-mode button[class*="bg-slate-9"],
+.exam-light-mode button[class*="bg-[#0"],
+.exam-light-mode button[class*="bg-[#1"] {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+.exam-light-mode button[class*="bg-slate-8"]:hover,
+.exam-light-mode button[class*="bg-slate-9"]:hover {
+  background-color: #f1f5f9 !important;
+}
+
+/* Ensure Question Builder modal & expanded paper cards stay crisp & readable in Light Mode */
+html:not(.dark) .bg-\[\#0b1329\],
+html:not(.dark) .bg-\[\#0d1733\],
+html:not(.dark) .bg-\[\#0d1424\],
+html:not(.dark) .bg-\[\#080d1a\] {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+html:not(.dark) .bg-\[\#0b1329\] .border-\[\#1e2d47\],
+html:not(.dark) .bg-\[\#0d1733\] .border-\[\#1e2d47\] {
+  border-color: #e2e8f0 !important;
+}
+
+/* Strengthen light-mode text & language pill contrast */
+html:not(.dark) .text-blue-300,
+html:not(.dark) .text-blue-400 {
+  color: #1d4ed8 !important;
+}
+html:not(.dark) .text-emerald-400 {
+  color: #047857 !important;
+}
+html:not(.dark) .text-amber-400 {
+  color: #b45309 !important;
+}
+html:not(.dark) .text-slate-500 {
+  color: #475569 !important;
+}
+
+/* Maximum crispness for muted & badge text in Light Mode */
+html:not(.dark) .text-slate-400,
+html:not(.dark) .text-slate-600,
+html:not(.dark) .text-muted-foreground {
+  color: #1e293b !important;
+}
+html:not(.dark) .text-sky-300,
+html:not(.dark) .text-sky-400,
+html:not(.dark) .text-blue-300\/80,
+html:not(.dark) .text-blue-400\/80 {
+  color: #1e40af !important;
+}
+html:not(.dark) .text-emerald-300,
+html:not(.dark) .text-emerald-400,
+html:not(.dark) .text-emerald-500 {
+  color: #065f46 !important;
+}

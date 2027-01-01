@@ -62,11 +62,11 @@ def launch_vscode_container(self, session_token: str, initial_files: dict) -> di
 
     try:
         success, port, msg = start_vscode_container(session_token, initial_files)
-        if success and port:
-            cache.set(port_key, port, VSCODE_CACHE_TTL)
+        if success:
+            cache.set(port_key, port or 0, VSCODE_CACHE_TTL)
             cache.set(status_key, "running", VSCODE_CACHE_TTL)
             logger.info("VS Code container ready for session %s on port %s", session_token, port)
-            return {"success": True, "port": port, "message": msg}
+            return {"success": True, "port": port or 0, "message": msg}
         else:
             cache.set(status_key, "failed", 60)
             logger.error("VS Code container failed for session %s: %s", session_token, msg)
@@ -110,9 +110,10 @@ def cleanup_vscode_containers() -> dict:
             container_name = parts[0]
             session_token = parts[1] if len(parts) > 1 else ""
             if session_token:
-                port_key = VSCODE_PORT_CACHE_KEY.format(session_token=session_token)
-                if not cache.get(port_key):
-                    # Redis key expired = session ended → remove container
+                status_key = VSCODE_STATUS_CACHE_KEY.format(session_token=session_token)
+                ip_key = VSCODE_IP_CACHE_KEY.format(session_token=session_token)
+                if not cache.get(status_key) and not cache.get(ip_key):
+                    # Redis keys expired = session ended → remove container
                     subprocess.run(
                         [docker_bin, "rm", "-f", container_name],
                         capture_output=True,

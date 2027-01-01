@@ -978,3 +978,23 @@ export const clientApi = {
 };
 
 
+
+// ─── Faculty Authoring VS Code API ───────────────────────────────────────────
+export const vscodeAuthorApi = {
+  start: (questionId: number, files?: Record<string, string>) =>
+    api.post("/execution/vscode/author/start/", { question_id: questionId, files }),
+  status: (questionId: number) =>
+    api.get(`/execution/vscode/author/status/?question_id=${questionId}`),
+  sync: (questionId: number) =>
+    api.post("/execution/vscode/author/sync/", { question_id: questionId }),
+  stop: (questionId: number) =>
+    api.post("/execution/vscode/author/stop/", { question_id: questionId }),
+  runTests: (questionId: number) =>
+    api.post("/execution/vscode/author/test/", { question_id: questionId }),
+  getWorkspaceUrl: (sessionToken: string, connectionToken?: string) => {
+    const tokenParam = connectionToken ? `&tkn=${encodeURIComponent(connectionToken)}` : "";
+    return `/ws-proxy/vscode/${encodeURIComponent(sessionToken)}/?folder=/workspace${tokenParam}`;
+  },
+  getPreviewUrl: (sessionToken: string) =>
+    `/ws-proxy/vscode/${encodeURIComponent(sessionToken)}/preview/`,
+};

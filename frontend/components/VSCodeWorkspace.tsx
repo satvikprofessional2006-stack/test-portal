@@ -51,6 +51,9 @@ export const VSCodeWorkspace = forwardRef<VSCodeWorkspaceHandle, VSCodeWorkspace
     const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
     const autoSyncIntervalRef = useRef<NodeJS.Timeout | null>(null);
     const isMountedRef = useRef<boolean>(true);
+    const initialFilesRef = useRef(initialFiles);
+    initialFilesRef.current = initialFiles;
+    const launchedQuestionRef = useRef<number | null>(null);
 
     const clearTimers = useCallback(() => {
       if (pollIntervalRef.current) {
@@ -232,18 +235,22 @@ export const VSCodeWorkspace = forwardRef<VSCodeWorkspaceHandle, VSCodeWorkspace
           );
         }
       }
-    }, [clearTimers, fetchLatestFiles, initialFiles, questionId, startPollingStatus]);
+    }, [clearTimers, fetchLatestFiles, questionId, startPollingStatus]);
 
-    // ─── Mount / Unmount lifecycle ───────────────────────────────────────────
+    // ─── Mount / Unmount lifecycle (launch once per questionId) ──────────────
     useEffect(() => {
       isMountedRef.current = true;
-      launchWorkspace();
+      if (launchedQuestionRef.current !== questionId) {
+        launchedQuestionRef.current = questionId;
+        launchWorkspace();
+      }
 
       return () => {
         isMountedRef.current = false;
         clearTimers();
       };
-    }, [launchWorkspace, clearTimers]);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [questionId]);
 
     // ─── Manual Sync ─────────────────────────────────────────────────────────
     const handleManualSync = async () => {
